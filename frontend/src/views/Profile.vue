@@ -122,7 +122,7 @@
             <Person :person="{ ...profile, status: live?.status }" size="size-16 sm:size-20" />
             <div class="min-w-[min(100%-5rem,15rem)] flex-1">
                 <h1 class="flex flex-wrap items-center gap-2 text-2xl font-bold tracking-tight">
-                    <span class="break-all">{{ profile.name ?? id }}</span>
+                    <span class="break-words">{{ profile.name ?? id }}</span>
                     <Badge v-if="isTarget" variant="secondary">{{ t('目标') }}</Badge>
                     <Badge v-if="profile.level !== null" variant="outline">{{ t('{n} 级', { n: profile.level }) }}</Badge>
                 </h1>
