@@ -1,8 +1,8 @@
 <script setup>
     import { ExternalLink } from '@lucide/vue';
     import { computed, onMounted, ref } from 'vue';
-    import leetifyBadge from '@/assets/leetify-badge.png';
     import { Badge } from '@/components/ui/badge';
+    import LeetifyBadge from './LeetifyBadge.vue';
     import { api } from '@/lib/api';
     import { mapName, outcomeName, ratio, sourceName } from '@/lib/cs2';
     import { ago, clock, day } from '@/lib/format';
@@ -73,9 +73,7 @@
             </template>
             <div v-if="matches.length" class="mb-2 flex items-center justify-between gap-3">
                 <h2 class="font-semibold">{{ t('比赛记录') }}</h2>
-                <a :href="profileUrl" target="_blank" rel="noreferrer" :title="t('在 Leetify 查看主页')" :aria-label="t('在 Leetify 查看主页')">
-                    <img :src="leetifyBadge" :alt="t('数据来自 Leetify')" class="h-8 w-auto rounded" />
-                </a>
+                <LeetifyBadge :href="profileUrl" />
             </div>
             <table v-if="matches.length" class="w-full text-sm tabular-nums sm:text-base">
                 <thead class="text-muted-foreground text-left">
