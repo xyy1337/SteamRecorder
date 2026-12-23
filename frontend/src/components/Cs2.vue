@@ -1,6 +1,7 @@
 <script setup>
     import { ExternalLink } from '@lucide/vue';
     import { computed, onMounted, ref } from 'vue';
+    import leetifyBadge from '@/assets/leetify-badge.png';
     import { Badge } from '@/components/ui/badge';
     import { api } from '@/lib/api';
     import { mapName, outcomeName, ratio, sourceName } from '@/lib/cs2';
@@ -9,7 +10,6 @@
     import LoadState from './LoadState.vue';
 
     const props = defineProps({ steamid: { type: String, required: true } });
-    const base = import.meta.env.BASE_URL;
     const profileUrl = computed(() => `https://leetify.com/app/profile/${props.steamid}`);
     const matchUrl = (id) => `https://leetify.com/app/match-details/${id}`;
     const data = ref(null);
@@ -74,7 +74,7 @@
             <div v-if="matches.length" class="mb-2 flex items-center justify-between gap-3">
                 <h2 class="font-semibold">{{ t('比赛记录') }}</h2>
                 <a :href="profileUrl" target="_blank" rel="noreferrer" :title="t('在 Leetify 查看主页')" :aria-label="t('在 Leetify 查看主页')">
-                    <img :src="base + 'leetify-badge.png'" :alt="t('数据来自 Leetify')" class="h-8 w-auto rounded" />
+                    <img :src="leetifyBadge" :alt="t('数据来自 Leetify')" class="h-8 w-auto rounded" />
                 </a>
             </div>
             <table v-if="matches.length" class="w-full text-sm tabular-nums sm:text-base">
