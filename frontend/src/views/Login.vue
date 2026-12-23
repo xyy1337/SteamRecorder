@@ -30,15 +30,22 @@
 </script>
 
 <template>
-    <main class="flex min-h-dvh items-center justify-center p-6">
-        <form class="w-full max-w-xs" @submit.prevent="submit">
-            <img :src="base + 'favicon.png'" alt="" class="mb-4 size-10" />
-            <h1 class="mb-6 text-xl font-semibold">{{ t('登录 SteamRecorder') }}</h1>
-            <label for="password" class="mb-1.5 block font-medium">{{ t('密码') }}</label>
-            <Input id="password" v-model="password" type="password" autocomplete="current-password" autofocus required />
-            <p v-if="error" role="alert" class="text-destructive mt-2">{{ error }}</p>
-            <Button type="submit" class="mt-4 w-full" :disabled="busy">{{ t('登录') }}</Button>
-            <p class="text-muted-foreground mt-4"><span>{{ t('第一次登录用安装完成时显示的随机密码。忘记密码时，在服务器的 steamrecorder 目录运行：') }}</span><code class="mt-1 block break-all">docker compose exec steamrecorder steamrecorder reset-password</code></p>
+    <main class="relative flex min-h-dvh items-center justify-center overflow-hidden p-6">
+        <div class="pointer-events-none absolute inset-0" aria-hidden="true">
+            <div class="bg-primary/15 absolute -top-40 right-[-10%] size-[32rem] rounded-full blur-3xl"></div>
+            <div class="bg-(--brand-2)/10 absolute -bottom-48 left-[-8%] size-[30rem] rounded-full blur-3xl"></div>
+        </div>
+        <form class="bg-card/80 relative w-full max-w-sm rounded-2xl border border-border p-7 shadow-2xl shadow-black/10 backdrop-blur-xl" @submit.prevent="submit">
+            <img :src="base + 'favicon.png'" alt="" class="shadow-primary/25 mb-5 size-14 rounded-2xl shadow-lg ring-1 ring-white/10" />
+            <h1 class="mb-6 text-2xl font-bold tracking-tight">{{ t('登录 SteamRecorder') }}</h1>
+            <label for="password" class="mb-1.5 block text-sm font-medium">{{ t('密码') }}</label>
+            <Input id="password" v-model="password" type="password" autocomplete="current-password" autofocus required class="h-11" />
+            <p v-if="error" role="alert" class="text-destructive mt-2 text-sm">{{ error }}</p>
+            <Button type="submit" class="mt-5 h-11 w-full font-semibold" :disabled="busy">{{ t('登录') }}</Button>
+            <div class="text-muted-foreground bg-muted/50 mt-5 rounded-xl border border-border p-3 text-xs leading-relaxed">
+                <span>{{ t('第一次登录用安装完成时显示的随机密码。忘记密码时，在服务器的 steamrecorder 目录运行：') }}</span>
+                <code class="text-foreground/80 mt-1.5 block font-mono text-[11px] break-all">docker compose exec steamrecorder steamrecorder reset-password</code>
+            </div>
         </form>
     </main>
 </template>

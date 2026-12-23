@@ -42,7 +42,7 @@
         <template v-else>
             <p class="text-muted-foreground my-3">{{ pages > 1 ? t('共 {n} 个，第 {a}–{b} 个', { n: data.total, a: (page - 1) * PAGE + 1, b: Math.min(page * PAGE, data.total) }) : t('共 {n} 个', { n: data.total }) }}</p>
             <ul :class="['divide-y transition-opacity', loading ? 'opacity-50' : '']">
-                <li v-for="a in data.items" :key="`${a.appid}-${a.api}`" class="flex items-center gap-3 py-2.5">
+                <li v-for="a in data.items" :key="`${a.appid}-${a.api}`" class="flex items-center gap-3 py-3">
                     <GameIcon :appid="a.appid" :icon="a.icon" :name="a.game" />
                     <span class="min-w-0 flex-1"><span class="block font-medium">{{ a.name }}</span><span class="text-muted-foreground block">{{ [a.game, a.description].filter(Boolean).join(' · ') }}</span></span>
                     <time class="text-muted-foreground text-right text-xs">{{ dateTime(a.unlocked_at) }}</time>

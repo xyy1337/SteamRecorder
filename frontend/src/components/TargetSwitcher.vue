@@ -12,7 +12,7 @@
     defineOptions({ inheritAttrs: false });
     const store = useStore();
     const router = useRouter();
-    const item = 'data-highlighted:bg-accent flex cursor-pointer items-center gap-2.5 rounded-sm px-2 py-2 outline-none';
+    const item = 'data-highlighted:bg-accent flex cursor-pointer items-center gap-2.5 rounded-lg px-2 py-2 outline-none';
 
     function pick(steamid) {
         store.choose(steamid);
@@ -24,7 +24,7 @@
     <DropdownMenuRoot v-if="store.target">
         <!-- 菜单根组件不渲染元素，外部样式要落在这一层 -->
         <div v-bind="$attrs"><DropdownMenuTrigger
-            class="bg-background hover:bg-accent flex w-full items-center gap-2.5 rounded-md border p-2 text-left"
+            class="bg-card/70 hover:bg-accent flex w-full items-center gap-2.5 rounded-xl border border-border p-2.5 text-left shadow-sm transition-colors"
            :aria-label="t('当前目标：{name}，点击切换', { name: store.target.name })">
             <Person :person="store.target" size="size-8" />
             <span class="min-w-0 flex-1">
@@ -34,7 +34,7 @@
             <ChevronsUpDown class="text-muted-foreground size-4 shrink-0" aria-hidden="true" />
         </DropdownMenuTrigger></div>
         <DropdownMenuPortal>
-            <DropdownMenuContent align="start" :side-offset="4" class="bg-popover text-popover-foreground z-50 w-64 rounded-md border p-1 shadow-md">
+            <DropdownMenuContent align="start" :side-offset="4" class="bg-popover/95 text-popover-foreground z-50 w-64 rounded-xl border border-border p-1.5 shadow-xl backdrop-blur-xl">
                 <DropdownMenuLabel class="text-muted-foreground px-2 py-1.5">{{ t('切换目标') }}</DropdownMenuLabel>
                 <DropdownMenuRadioGroup :model-value="store.target.steamid" @update:model-value="pick">
                     <DropdownMenuRadioItem v-for="p in store.targets" :key="p.steamid" :value="p.steamid" :class="item">

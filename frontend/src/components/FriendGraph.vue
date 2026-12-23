@@ -92,7 +92,7 @@
     <div>
         <p class="text-muted-foreground mb-3">{{ t('连线表示两人彼此也是好友，绿圈在玩游戏，蓝圈在线。滚轮缩放，拖动平移，点头像打开资料。') }}</p>
         <p v-if="!layout.nodes.length" class="py-8 text-center">{{ t('好友之间没有互相认识的，或者他们的好友列表没有公开。') }}</p>
-        <div v-show="layout.nodes.length" ref="box" class="bg-sidebar relative overflow-hidden rounded-md border">
+        <div v-show="layout.nodes.length" ref="box" class="bg-sidebar relative overflow-hidden rounded-2xl border border-border">
             <svg
                 ref="svg" :viewBox="`0 0 ${W} ${H}`" class="block w-full cursor-grab touch-pan-y select-none active:cursor-grabbing"
                 role="group" :aria-label="t('好友关系图')"
@@ -117,7 +117,7 @@
                     </a>
                 </g>
             </svg>
-            <div class="flex justify-end gap-1.5 border-t p-2">
+            <div class="flex justify-end gap-1.5 border-t border-border p-2">
                 <Button variant="outline" size="icon-sm" :aria-label="t('放大')" @click="zoom(1.4)"><Plus /></Button>
                 <Button variant="outline" size="icon-sm" :aria-label="t('缩小')" @click="zoom(1 / 1.4)"><Minus /></Button>
                 <Button variant="outline" size="icon-sm" :aria-label="t('还原')" @click="view = { x: 0, y: 0, k: 1 }"><RotateCcw /></Button>

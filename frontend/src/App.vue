@@ -46,28 +46,34 @@
 <template>
     <RouterView v-if="['login', 'setup'].includes(route.name) || !store.user" />
     <div v-else class="flex min-h-dvh">
-        <nav :aria-label="t('主导航')"  class="bg-sidebar fixed inset-x-0 bottom-0 z-20 flex border-t pb-[env(safe-area-inset-bottom)] md:sticky md:top-0 md:h-dvh md:w-56 md:shrink-0 md:flex-col md:gap-1 md:border-t-0 md:border-r md:p-3">
-            <span class="hidden items-center gap-2 px-2 pt-1 pb-4 text-lg font-semibold md:flex"><img :src="base + 'favicon.png'" alt="" class="size-6" />SteamRecorder</span>
+        <nav :aria-label="t('主导航')" class="bg-sidebar/90 fixed inset-x-0 bottom-0 z-30 flex border-t border-sidebar-border pb-[env(safe-area-inset-bottom)] backdrop-blur-xl md:sticky md:top-0 md:h-dvh md:w-60 md:shrink-0 md:flex-col md:gap-1 md:border-t-0 md:border-r md:px-3 md:py-4">
+            <span class="hidden items-center gap-2.5 px-2 pt-1 pb-5 md:flex">
+                <img :src="base + 'favicon.png'" alt="" class="size-9 rounded-xl shadow-lg shadow-primary/25 ring-1 ring-white/10" />
+                <span class="text-[1.05rem] font-bold tracking-tight">SteamRecorder</span>
+            </span>
             <TargetSwitcher class="mb-3 hidden md:block" />
             <RouterLink
                 v-for="[to, text, icon] in NAV"
                :key="to"
                :to="to"
-                class="text-muted-foreground hover:bg-sidebar-accent flex flex-1 flex-col items-center gap-1 rounded-md py-2 md:flex-none md:flex-row md:gap-3 md:px-2"
-                exact-active-class="text-sidebar-foreground! font-semibold md:bg-sidebar-accent">
+                class="text-muted-foreground hover:bg-sidebar-accent hover:text-sidebar-foreground flex flex-1 flex-col items-center gap-1 rounded-xl py-2 text-xs font-medium transition-colors md:flex-none md:flex-row md:gap-3 md:px-3 md:py-2.5 md:text-sm"
+                exact-active-class="text-primary! font-semibold md:bg-primary/10">
                 <component :is="icon" class="size-5" aria-hidden="true" />{{ t(text) }}
             </RouterLink>
+            <div class="text-muted-foreground/70 mt-auto hidden px-3 pt-4 text-xs md:block">
+                <span class="block">SteamRecorder</span>
+            </div>
         </nav>
-        <main class="min-w-0 flex-1 px-4 pt-4 pb-24 md:px-6 md:pb-8">
-            <div class="mx-auto max-w-4xl">
+        <main class="min-w-0 flex-1 px-4 pt-4 pb-24 md:px-8 md:pt-6 md:pb-10">
+            <div class="mx-auto max-w-5xl">
                 <TargetSwitcher class="mb-4 md:hidden" />
-                <p v-if="problem" role="alert" class="text-warn mb-4 flex items-center gap-2 rounded-md border border-current px-3 py-2">
+                <p v-if="problem" role="alert" class="text-warn mb-4 flex items-center gap-2 rounded-xl border border-warn/30 bg-warn/10 px-3.5 py-2.5">
                     <TriangleAlert class="size-4 shrink-0" aria-hidden="true" />{{ problem }}
                 </p>
                 <RouterView :key="route.name === 'profile' ? route.params.id : route.name === 'settings' ? 'settings' : `${route.name}-${store.target?.steamid}`" />
             </div>
         </main>
-        <aside :aria-label="t('好友状态')"  class="bg-sidebar sticky top-0 hidden h-dvh w-72 shrink-0 border-l lg:block"><FriendsBar /></aside>
+        <aside :aria-label="t('好友状态')" class="bg-sidebar/60 sticky top-0 hidden h-dvh w-80 shrink-0 border-l border-sidebar-border backdrop-blur-xl lg:block"><FriendsBar /></aside>
     </div>
     <Toaster position="top-center" />
 </template>

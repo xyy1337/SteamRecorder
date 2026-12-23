@@ -22,25 +22,39 @@
 </script>
 
 <template>
-    <main class="mx-auto min-h-dvh max-w-lg px-5 py-12">
-        <img :src="base + 'favicon.png'" alt="" class="mb-4 size-10" />
-        <h1 class="mb-8 text-xl font-semibold">{{ t('开始使用 SteamRecorder') }}</h1>
-        <ol v-if="store.loaded" class="space-y-8">
-            <li v-for="(s, i) in steps" :key="s.title" class="flex gap-4" :aria-current="i === current ? 'step' : undefined">
-                <span :class="['flex size-7 shrink-0 items-center justify-center rounded-full border font-medium', i === current || s.done ? 'bg-primary text-primary-foreground border-primary' : 'text-muted-foreground']">
-                    <Check v-if="s.done" class="size-4" :aria-label="t('已完成')"  /><template v-else>{{ i + 1 }}</template>
-                </span>
-                <div class="min-w-0 flex-1 pt-0.5">
-                    <h2 :class="['text-base', i === current ? 'font-semibold' : 'text-muted-foreground']">{{ t(s.title) }}</h2>
-                    <div v-if="i === current" class="mt-3">
-                        <ChangePassword v-if="i === 0"><Button type="button" variant="ghost" @click="skipped = true">{{ t('以后再改') }}</Button></ChangePassword>
-                        <SteamKey v-else-if="i === 1" />
-                        <LeetifyKey v-else-if="i === 2" />
-                        <AddTarget v-else />
-                    </div>
+    <main class="relative mx-auto min-h-dvh w-full max-w-2xl px-5 py-10 sm:py-16">
+        <div class="pointer-events-none absolute inset-0 overflow-hidden" aria-hidden="true">
+            <div class="bg-primary/10 absolute -top-40 right-[-20%] size-[28rem] rounded-full blur-3xl"></div>
+            <div class="bg-(--brand-2)/10 absolute top-[30%] left-[-20%] size-[24rem] rounded-full blur-3xl"></div>
+        </div>
+        <div class="relative">
+            <div class="mb-8 flex items-center gap-4">
+                <img :src="base + 'favicon.png'" alt="" class="shadow-primary/25 size-12 rounded-2xl shadow-lg ring-1 ring-white/10" />
+                <div>
+                    <h1 class="text-2xl font-bold tracking-tight">{{ t('开始使用 SteamRecorder') }}</h1>
                 </div>
-            </li>
-        </ol>
-        <p v-else-if="store.error" role="alert" class="text-destructive">{{ store.error }}</p>
+            </div>
+            <div class="bg-card/80 rounded-2xl border border-border p-5 shadow-xl shadow-black/5 backdrop-blur-xl sm:p-7">
+                <ol v-if="store.loaded" class="space-y-2">
+                    <li v-for="(s, i) in steps" :key="s.title" :class="['rounded-xl border p-4 transition-colors', i === current ? 'border-primary/40 bg-primary/5' : 'border-transparent']" :aria-current="i === current ? 'step' : undefined">
+                        <div class="flex gap-3.5">
+                            <span :class="['flex size-8 shrink-0 items-center justify-center rounded-full border text-sm font-semibold', i === current || s.done ? 'bg-primary text-primary-foreground border-primary' : 'text-muted-foreground border-border']">
+                                <Check v-if="s.done" class="size-4" :aria-label="t('已完成')" /><template v-else>{{ i + 1 }}</template>
+                            </span>
+                            <div class="min-w-0 flex-1 pt-1">
+                                <h2 :class="['text-base', i === current ? 'font-semibold' : 'text-muted-foreground']">{{ t(s.title) }}</h2>
+                                <div v-if="i === current" class="mt-4">
+                                    <ChangePassword v-if="i === 0"><Button type="button" variant="ghost" @click="skipped = true">{{ t('以后再改') }}</Button></ChangePassword>
+                                    <SteamKey v-else-if="i === 1" />
+                                    <LeetifyKey v-else-if="i === 2" />
+                                    <AddTarget v-else />
+                                </div>
+                            </div>
+                        </div>
+                    </li>
+                </ol>
+                <p v-else-if="store.error" role="alert" class="text-destructive">{{ store.error }}</p>
+            </div>
+        </div>
     </main>
 </template>

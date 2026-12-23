@@ -11,7 +11,7 @@
 <template>
     <p v-if="!worn.length && !showcases" class="text-muted-foreground">{{ t('没有装扮。') }}</p>
     <ul class="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <li v-for="w in worn" :key="w.slot"><img v-if="w.image" :src="itemImage(w.image)" alt="" loading="lazy" class="bg-muted aspect-video w-full rounded object-contain" /><span class="text-muted-foreground mt-1 block">{{ w.slot }}</span><span class="block truncate" :title="w.name">{{ w.name }}</span></li>
+        <li v-for="w in worn" :key="w.slot"><img v-if="w.image" :src="itemImage(w.image)" alt="" loading="lazy" class="bg-muted aspect-video w-full rounded-xl border border-border object-contain" /><span class="text-muted-foreground mt-1 block">{{ w.slot }}</span><span class="block truncate" :title="w.name">{{ w.name }}</span></li>
     </ul>
     <p v-if="showcases" class="mt-3"><span class="text-muted-foreground">{{ t('展示柜') }}</span> {{ showcases }}</p>
 </template>

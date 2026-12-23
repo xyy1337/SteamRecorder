@@ -33,8 +33,8 @@
 
 <template>
     <form v-if="editing" class="mb-4 grid max-w-lg gap-2" @submit.prevent="save">
-        <label class="grid gap-1">{{ t('标签，用空格分开') }}<Input v-model="tags" autofocus /></label>
-        <label class="grid gap-1">{{ t('备注') }}<textarea v-model="note" rows="2" maxlength="1000" class="border-input bg-background rounded-md border px-3 py-2" /></label>
+        <label class="grid gap-1.5 text-sm">{{ t('标签，用空格分开') }}<Input v-model="tags" autofocus /></label>
+        <label class="grid gap-1.5 text-sm">{{ t('备注') }}<textarea v-model="note" rows="2" maxlength="1000" class="border-input bg-card/70 focus-visible:border-ring focus-visible:ring-ring/30 rounded-lg border px-3.5 py-2 shadow-xs outline-none focus-visible:ring-[3px]" /></label>
         <div class="flex gap-2"><Button type="submit" size="sm">{{ t('保存') }}</Button><Button type="button" variant="ghost" size="sm" @click="editing = false">{{ t('取消') }}</Button></div>
     </form>
     <div v-else class="mb-3 flex flex-wrap items-center gap-2">

@@ -88,7 +88,7 @@
 </script>
 
 <template>
-    <div>
+    <div class="bg-card/50 mt-1 rounded-2xl border border-border p-4 sm:p-5">
         <p v-if="!rows.length" class="text-muted-foreground py-6">{{ t('还没有采样数据，等一两分钟再看。') }}</p>
         <template v-else>
             <ul class="mb-3 flex flex-wrap gap-x-4 gap-y-1.5" :aria-label="t('图例')" >
@@ -133,12 +133,12 @@
 
             <h3 class="mt-6 mb-1 font-semibold">{{ t('游玩记录') }}</h3>
             <p v-if="!sessions.length" class="text-muted-foreground py-3">{{ t('这段时间没有记录到游玩。') }}</p>
-            <table v-else class="w-full">
+            <table v-else class="w-full text-sm">
                 <thead class="text-muted-foreground text-left">
                     <tr class="border-b"><th class="py-2 font-medium">{{ t('游戏') }}</th><th class="font-medium">{{ t('开始') }}</th><th class="font-medium">{{ t('结束') }}</th><th class="text-right font-medium">{{ t('时长') }}</th></tr>
                 </thead>
                 <tbody>
-                    <tr v-for="s in sessions.slice(0, 100)" :key="s.start + s.type" class="border-b last:border-b-0">
+                    <tr v-for="s in sessions.slice(0, 100)" :key="s.start + s.type" class="border-b border-border/70 last:border-b-0">
                         <td class="py-2 pr-2">
                             <span :class="['mr-2 inline-block size-3 rounded-[3px] align-[-1px]', s.type === 'hidden' ? 'hatch-hidden' : '']" :style="{ backgroundColor: color(s) }" />{{ s.game }}
                             <span v-if="s.type === 'hidden'" class="text-muted-foreground">{{ t('隐身，推断') }}</span>
