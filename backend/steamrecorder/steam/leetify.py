@@ -135,35 +135,30 @@ class LeetifyClient:
             out["faceit_elo"] = elo
         return out
 
-    async def match_history(self, steamid: str) -> list[dict[str, Any]]:
-        """Leetify 网页用的公开接口：最近 30 场比赛的段位。拿不到就返回空列表。"""
-        try:
-            resp = await self._public.get(f"{PUBLIC}/api/profile/{steamid}/match-history")
-            if resp.status_code != 200:
-                return []
-            data = resp.json()
-        except (httpx.TransportError, ValueError):
-            return []
-        games = data.get("games") if isinstance(data, dict) else None
-        return games if isinstance(games, list) else []
+    async def game_ranks(self, steamid: str, match_ids: list[str]) -> dict[str, dict[str, Any]] | None:
+        """Leetify 网页公开接口：批量取每场比赛里这个玩家的段位（不需要 Key）。
 
-    async def game_rank(self, steamid: str, match_id: str) -> dict[str, Any] | None:
-        """Leetify 网页公开接口：某场比赛里这个玩家的段位（不需要 Key）。"""
-        try:
-            resp = await self._public.get(f"{PUBLIC}/api/games/{match_id}")
-            if resp.status_code != 200:
+        请求失败返回 None（调用方不要标记为已查），成功返回 {match_id: {rank, rank_type}}。
+        """
+        out: dict[str, dict[str, Any]] = {}
+        for i in range(0, len(match_ids), 50):
+            chunk = match_ids[i : i + 50]
+            try:
+                resp = await self._public.post(f"{PUBLIC}/api/games/list-by-ids", json={"gameIds": chunk, "steam64Id": steamid})
+                if resp.status_code != 200:
+                    return None
+                data = resp.json()
+            except (httpx.TransportError, ValueError):
                 return None
-            data = resp.json()
-        except (httpx.TransportError, ValueError):
-            return None
-        if not isinstance(data, dict):
-            return None
-        if data.get("dataSource") == "perfect_world_arena":
-            for p in data.get("perfectWorldGameStats") or []:
-                if isinstance(p, dict) and p.get("steam64Id") == steamid:
-                    return {"rank": p.get("score"), "rank_type": None}
-            return None
-        for p in data.get("matchmakingGameStats") or []:
-            if isinstance(p, dict) and p.get("steam64Id") == steamid and (p.get("rank") is not None or p.get("rankType") is not None):
-                return {"rank": p.get("rank"), "rank_type": p.get("rankType")}
-        return None
+            if not isinstance(data, list):
+                return None
+            for g in data:
+                if not isinstance(g, dict) or not g.get("id"):
+                    continue
+                for p in g.get("playerStats") or []:
+                    if isinstance(p, dict) and p.get("steam64Id") == steamid:
+                        ranks = p.get("dataSourceRanks") or {}
+                        if isinstance(ranks, dict) and ranks.get("rankValue") is not None:
+                            out[str(g["id"])] = {"rank": ranks.get("rankValue"), "rank_type": ranks.get("rankType")}
+                        break
+        return out

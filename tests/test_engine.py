@@ -49,8 +49,6 @@ class Leetify:
         self.key = "k"
         self.profiles: dict[str, dict] = {}
         self.games: dict[str, list[dict]] = {}
-        self.history = [{"gameFinishedAt": iso(T0 - 3 * DAY), "dataSource": "matchmaking_competitive", "mapName": "de_dust2",
-                         "rank": 9, "matchmakingRankType": 12, "leetifyRating": 0.11}]
         self.sidebar = {"ranks": [{"mapName": None, "dataSource": "perfect_world_arena", "latest": 2262},
                                   {"mapName": None, "dataSource": "faceit", "latest": 7},
                                   {"mapName": "de_dust2", "dataSource": "matchmaking_competitive", "latest": 8}],
@@ -65,11 +63,9 @@ class Leetify:
             return self.fail() if callable(self.fail) else self.fail
         if req.url.path.endswith("/sidebar-games"):
             return httpx.Response(200, json=self.sidebar)
-        if req.url.path.endswith("/match-history"):
-            return httpx.Response(200, json={"games": self.history})
-        if "/api/games/" in req.url.path:
-            mid = req.url.path.rsplit("/", 1)[-1]
-            return httpx.Response(200, json=self.game_details[mid]) if mid in self.game_details else httpx.Response(404, json={})
+        if req.url.path.endswith("/api/games/list-by-ids"):
+            body = json.loads(req.content)
+            return httpx.Response(200, json=[self.game_details[i] for i in body["gameIds"] if i in self.game_details])
         if req.headers.get("authorization") != f"Bearer {self.key}":
             return httpx.Response(401, json={"error": "A valid API key is required"})
         sid = req.url.params["steam64_id"]
@@ -235,8 +231,10 @@ def test_leetify_matches_become_events(world):
     world.leetify.profiles[A] = {"name": "A", "privacy_mode": "public", "winrate": 0.5, "total_matches": 2,
                                  "ranks": {"leetify": 5.0}, "rating": {"aim": 60}, "stats": {"accuracy_head": 0.4, "recent_teammates": []}}
     world.leetify.games[A] = [leetify_match("m-old", T0 - 3 * DAY), leetify_match("m-old2", T0 - 4 * DAY, win=False)]
-    world.leetify.game_details["m-old2"] = {"dataSource": "matchmaking_competitive",
-                                            "matchmakingGameStats": [{"steam64Id": A, "rank": 4, "rankType": 12}]}
+    def detail(rank: int) -> dict:
+        return {"dataSource": "matchmaking_competitive",
+                "playerStats": [{"steam64Id": A, "dataSourceRanks": {"rankValue": rank, "rankType": 12}}]}
+    world.leetify.game_details = {"m-old": {**detail(9), "id": "m-old"}, "m-old2": {**detail(4), "id": "m-old2"}}
     go(c, world, 60)
     assert kinds(c) == []  # 首次同步的历史比赛标为 past，不算新动态
     rows = c.con.execute("SELECT match_id, notified, rank, rank_type FROM leetify_matches WHERE steamid = ? ORDER BY match_id", (A,)).fetchall()
@@ -248,6 +246,7 @@ def test_leetify_matches_become_events(world):
     assert "recent_teammates" not in summary["stats"]
     world.leetify.games[A].insert(0, leetify_match("m-new", T0 + 500, kills=25, deaths=10))
     go(c, world, 1000)
+    assert c.con.execute("SELECT rank_type FROM leetify_matches WHERE steamid = ? AND match_id = 'm-new'", (A,)).fetchone()[0] == -1
     data = [json.loads(r[0]) for r in c.con.execute("SELECT data FROM events WHERE kind = 'cs2' AND json_extract(data, '$.past') IS NULL")]
     assert len(data) == 1
     d = data[0]

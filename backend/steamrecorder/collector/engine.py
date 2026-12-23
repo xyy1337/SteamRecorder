@@ -377,7 +377,6 @@ class Collector:
             matches = await self.leetify.matches(steamid)
             summary = await self.leetify.profile(steamid)
             extra = await self.leetify.sidebar_ranks(steamid)
-            history = await self.leetify.match_history(steamid)
         except LeetifyPlayerNotFound:
             with transaction(self.con):
                 if self._exists(steamid):
@@ -387,17 +386,6 @@ class Collector:
             return
         now = self.clock()
         rows = [row for m in matches if (row := leetify_match(steamid, m)) is not None]
-        rank_map: dict[int, tuple[Any, Any]] = {}
-        rank_sig: dict[tuple[Any, ...], list[tuple[float, Any, Any]]] = {}
-        for g in history:
-            if not isinstance(g, dict) or (ts := _parse_time(g.get("gameFinishedAt"))) is None:
-                continue
-            item = (g.get("rank"), g.get("matchmakingRankType"))
-            rank_map[int(ts)] = item
-            scores = tuple(sorted(int(x) for x in (g.get("scores") or []) if isinstance(x, (int, float))))
-            if scores and g.get("kills") is not None and g.get("deaths") is not None:
-                sig = (g.get("dataSource"), g.get("mapName"), scores, g.get("kills"), g.get("deaths"))
-                rank_sig.setdefault(sig, []).append((ts, *item))
         with transaction(self.con):
             if not self._exists(steamid):
                 return
@@ -406,27 +394,19 @@ class Collector:
             known = {r["match_id"] for r in self.con.execute("SELECT match_id FROM leetify_matches WHERE steamid = ?", (steamid,))}
             for row in rows:
                 match_id = row[0]
-                rank, rank_type = rank_map.get(int(row[1]), (None, None))
-                if rank is None and rank_type is None:
-                    sig = (row[2], row[3], tuple(sorted((row[5], row[6]))), row[7], row[8])
-                    if cands := rank_sig.get(sig):
-                        ts, rank, rank_type = min(cands, key=lambda c: abs(c[0] - row[1]))
-                        if abs(ts - row[1]) > 86400:
-                            rank, rank_type = None, None
                 if match_id in known:
                     self.con.execute(
                         """UPDATE leetify_matches SET finished_at = ?, data_source = ?, map_name = ?, outcome = ?, score_for = ?,
                              score_against = ?, kills = ?, deaths = ?, assists = ?, hs_kills = ?, damage = ?, adr = ?, kd = ?,
-                             rating = ?, mvps = ?, rounds_won = ?, rounds_lost = ?, seen_at = ?, rank = ?, rank_type = ?
-                           WHERE steamid = ? AND match_id = ?""",
-                        (*row[1:], now, rank, rank_type, steamid, match_id))
+                             rating = ?, mvps = ?, rounds_won = ?, rounds_lost = ?, seen_at = ? WHERE steamid = ? AND match_id = ?""",
+                        (*row[1:], now, steamid, match_id))
                     continue
                 old_match = first or row[1] < profile["added_at"]
                 self.con.execute(
                     """INSERT INTO leetify_matches (steamid, match_id, finished_at, data_source, map_name, outcome, score_for,
                          score_against, kills, deaths, assists, hs_kills, damage, adr, kd, rating, mvps, rounds_won, rounds_lost,
-                         seen_at, rank, rank_type, notified) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                    (steamid, *row, now, rank, rank_type, 1 if old_match else 0))
+                         seen_at, notified) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    (steamid, *row, now, 1 if old_match else 0))
                 self._event(steamid, "cs2", when=row[1], match=True, match_id=match_id, map=row[3], outcome=row[4],
                             score_for=row[5], score_against=row[6], kills=row[7], deaths=row[8], assists=row[9],
                             hs_kills=row[10], damage=row[11], adr=row[12], rating=row[14], mvps=row[15], data_source=row[2],
@@ -443,26 +423,27 @@ class Collector:
         await self._backfill_ranks(steamid)
 
     async def _backfill_ranks(self, steamid: str) -> None:
-        """给还没有段位的比赛补上段位（Leetify 网页的公开接口，每场一次请求）。"""
+        """给还没有段位的比赛补上段位（Leetify 网页公开接口，批量请求）。"""
         rows = self.con.execute(
-            "SELECT match_id FROM leetify_matches WHERE steamid = ? AND rank IS NULL ORDER BY finished_at DESC LIMIT 100", (steamid,)
+            "SELECT match_id FROM leetify_matches WHERE steamid = ? AND rank IS NULL AND rank_type IS NULL "
+            "ORDER BY finished_at DESC LIMIT 100", (steamid,)
         ).fetchall()
         if not rows:
             return
-        sem = asyncio.Semaphore(4)
-
-        async def fetch(mid: str) -> tuple[str, dict[str, Any] | None]:
-            async with sem:
-                return mid, await self.leetify.game_rank(steamid, mid)
-
-        results = await asyncio.gather(*(fetch(r["match_id"]) for r in rows))
+        ids = [r["match_id"] for r in rows]
+        found = await self.leetify.game_ranks(steamid, ids)
+        if found is None:
+            return  # 请求失败，下次再试，不标记为已查
         with transaction(self.con):
             if not self._exists(steamid):
                 return
-            for mid, info in results:
+            for mid in ids:
+                info = found.get(mid)
                 if info and info.get("rank") is not None:
                     self.con.execute("UPDATE leetify_matches SET rank = ?, rank_type = ? WHERE steamid = ? AND match_id = ?",
                                      (info["rank"], info.get("rank_type"), steamid, mid))
+                else:
+                    self.con.execute("UPDATE leetify_matches SET rank_type = -1 WHERE steamid = ? AND match_id = ?", (steamid, mid))
 
     async def _wishlist(self, profile: sqlite3.Row) -> None:
         steamid = profile["steamid"]
