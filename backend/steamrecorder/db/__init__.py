@@ -175,12 +175,12 @@ MIGRATIONS = [
     CREATE INDEX leetify_matches_by_time ON leetify_matches (steamid, finished_at);
     """,
     """
-    -- 每场比赛的段位（Leetify 网页公开接口，最近 30 场）
+    -- 每场比赛的段位（Leetify 网页公开接口，批量补齐最近 100 场）
     ALTER TABLE leetify_matches ADD COLUMN rank INTEGER;
     ALTER TABLE leetify_matches ADD COLUMN rank_type INTEGER;
     """,
     """
-    -- 每场比赛的同队队友（Leetify /v3/profile/matches 里的 stats）
+    -- 每场比赛的同队队友（Leetify 网页单场详情接口）
     ALTER TABLE leetify_matches ADD COLUMN teammates TEXT;
     """,
     """

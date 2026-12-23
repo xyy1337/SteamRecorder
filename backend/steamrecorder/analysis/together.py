@@ -35,7 +35,7 @@ class Span:
 
     @property
     def confirmed(self) -> bool:
-        return self.basis in ("lobby", "server", "leetify")
+        return self.basis in ("lobby", "server")
 
 
 @dataclass

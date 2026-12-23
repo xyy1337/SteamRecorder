@@ -8,4 +8,4 @@
 - 数据库迁移只追加，不改已提交的条目。
 - 新采集项：在 `steam/api.py` 加接口 → `collector/engine.py` 加任务和间隔 → 用 `tests/test_engine.py` 的假 Steam 覆盖私密、失败、变化三种情况 → 重新看一天的请求量。
 - 界面文案一律 `t('中文')`，英文在 `frontend/src/locales/en.json`，检查脚本会查漏译。
-- Leetify API 的 Key 只存在数据目录的 `leetify_api_key` 文件里，同样不进 URL、日志、Git。
+- Leetify API 的 Key 和 Steam Key 一样：可在网页里填，存在数据目录的 `leetify_api_key` 文件里，也可由 `LEETIFY_API_KEY` 环境变量提供；同样不进 URL、日志、Git。

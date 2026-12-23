@@ -108,7 +108,7 @@ class LeetifyClient:
         return data if isinstance(data, dict) else {}
 
     async def matches(self, steamid: str) -> list[dict[str, Any]]:
-        """最近（最多约 100 场）比赛，每场带全部玩家的数据。"""
+        """最近（最多约 100 场）比赛，每场只带本人 stats；段位和队友由网页公开接口补齐。"""
         data = await self._get("/v3/profile/matches", {"steam64_id": steamid})
         return data if isinstance(data, list) else []
 
