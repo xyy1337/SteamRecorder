@@ -388,9 +388,16 @@ class Collector:
         now = self.clock()
         rows = [row for m in matches if (row := leetify_match(steamid, m)) is not None]
         rank_map: dict[int, tuple[Any, Any]] = {}
+        rank_sig: dict[tuple[Any, ...], list[tuple[float, Any, Any]]] = {}
         for g in history:
-            if isinstance(g, dict) and (ts := _parse_time(g.get("gameFinishedAt"))) is not None:
-                rank_map[int(ts)] = (g.get("rank"), g.get("matchmakingRankType"))
+            if not isinstance(g, dict) or (ts := _parse_time(g.get("gameFinishedAt"))) is None:
+                continue
+            item = (g.get("rank"), g.get("matchmakingRankType"))
+            rank_map[int(ts)] = item
+            scores = tuple(sorted(int(x) for x in (g.get("scores") or []) if isinstance(x, (int, float))))
+            if scores and g.get("kills") is not None and g.get("deaths") is not None:
+                sig = (g.get("dataSource"), g.get("mapName"), scores, g.get("kills"), g.get("deaths"))
+                rank_sig.setdefault(sig, []).append((ts, *item))
         with transaction(self.con):
             if not self._exists(steamid):
                 return
@@ -400,6 +407,12 @@ class Collector:
             for row in rows:
                 match_id = row[0]
                 rank, rank_type = rank_map.get(int(row[1]), (None, None))
+                if rank is None and rank_type is None:
+                    sig = (row[2], row[3], tuple(sorted((row[5], row[6]))), row[7], row[8])
+                    if cands := rank_sig.get(sig):
+                        ts, rank, rank_type = min(cands, key=lambda c: abs(c[0] - row[1]))
+                        if abs(ts - row[1]) > 86400:
+                            rank, rank_type = None, None
                 if match_id in known:
                     self.con.execute(
                         """UPDATE leetify_matches SET finished_at = ?, data_source = ?, map_name = ?, outcome = ?, score_for = ?,
