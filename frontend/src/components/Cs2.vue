@@ -96,7 +96,7 @@
                 <tbody>
                     <tr v-for="m in rows" :key="m.id" class="border-b last:border-b-0">
                         <td class="py-2 pr-2 whitespace-nowrap"><span class="block">{{ day(m.finished_at) }}</span><span class="text-muted-foreground block text-xs">{{ clock(m.finished_at) }}</span></td>
-                        <td class="pr-2"><span class="block">{{ mapName(m.map_name) }}</span><span class="text-muted-foreground block text-xs">{{ t(sourceName(m.data_source)) }}</span></td>
+                        <td class="pr-2"><span class="block">{{ mapName(m.map_name) }}</span><span class="text-muted-foreground block text-xs">{{ t(sourceName(m.data_source, m.rank_type)) }}</span></td>
                         <td class="pr-2 whitespace-nowrap">{{ m.score_for }} : {{ m.score_against }}</td>
                         <td class="pr-2"><Badge :variant="badgeVariant(m.outcome)">{{ t(outcomeName(m.outcome)) }}</Badge></td>
                         <td class="pr-2 text-center">

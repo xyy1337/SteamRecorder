@@ -11,8 +11,11 @@ export const MAPS = {
 
 export const mapName = (id) => MAPS[id] ?? String(id ?? '').replace(/^(de|cs|ar|dz|gd)_/, '').replace(/^./, (c) => c.toUpperCase());
 
-export const SOURCES = { matchmaking: '匹配', matchmaking_competitive: '竞技模式', matchmaking_premier: '优先模式', faceit: 'FACEIT', renown: 'Renown', perfect_world_arena: '完美平台', esea: 'ESEA' };
-export const sourceName = (id) => SOURCES[id] ?? id ?? '';
+export const SOURCES = { matchmaking: '匹配', matchmaking_competitive: '竞技模式', matchmaking_premier: '优先模式', matchmaking_wingman: '搭档模式', faceit: 'FACEIT', renown: 'Renown', perfect_world_arena: '完美平台', esea: 'ESEA' };
+export const sourceName = (id, rankType) => {
+    if (id === 'matchmaking' && rankType === 11) return '优先模式';
+    return SOURCES[id] ?? id ?? '';
+};
 
 export const OUTCOMES = { win: '胜', loss: '负', tie: '平' };
 export const outcomeName = (id) => OUTCOMES[id] ?? id ?? '';
