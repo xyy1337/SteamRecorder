@@ -90,18 +90,18 @@
         <div v-if="loading && !rows.length" class="space-y-3 py-2">
             <Skeleton v-for="i in 6" :key="i" class="h-12 w-full" />
         </div>
-        <p v-else-if="!rows.length && !error" class="text-muted-foreground py-12 text-center">
+        <p v-else-if="!rows.length && !error" class="text-muted-foreground py-10 text-center">
             {{ kinds ? t('没有这类动态。') : t('正在读取，稍后就会出现。') }}
         </p>
         <section v-for="d in days" :key="d.day">
-            <h2 class="bg-background/80 text-muted-foreground sticky top-0 z-10 py-2 text-xs font-semibold tracking-wider uppercase backdrop-blur">{{ dayLabel(d.day) }}</h2>
+            <h2 class="bg-background text-muted-foreground sticky top-0 z-10 py-2 text-sm font-medium">{{ dayLabel(d.day) }}</h2>
             <ol>
-                <li v-for="e in d.events" :key="e.id" class="flex items-start gap-3 border-b border-border/70 py-3 last:border-b-0">
+                <li v-for="e in d.events" :key="e.id" class="flex items-start gap-3 border-b py-2.5 last:border-b-0">
                     <time class="text-muted-foreground w-11 shrink-0 pt-1">{{ clock(e.at) }}</time>
                     <RouterLink v-if="!steamid" :to="`/u/${e.steamid}`" tabindex="-1" aria-hidden="true">
                         <Person :person="e" size="size-8" :dot="false" />
                     </RouterLink>
-                    <span class="flex size-8 shrink-0 items-center justify-center rounded-xl" :style="{ color: colorOf(e.kind), background: `color-mix(in oklab, ${colorOf(e.kind)} 16%, transparent)` }" aria-hidden="true"><component :is="e.view.icon" class="size-4" /></span>
+                    <span class="flex size-8 shrink-0 items-center justify-center rounded-full" :style="{ color: colorOf(e.kind), background: `color-mix(in oklab, ${colorOf(e.kind)} 16%, transparent)` }" aria-hidden="true"><component :is="e.view.icon" class="size-4" /></span>
                     <div class="min-w-0 flex-1 pt-1">
                         <p :class="['break-words', ['online', 'offline'].includes(e.kind) ? 'text-muted-foreground' : 'font-medium']">
                             <RouterLink v-if="!steamid" :to="`/u/${e.steamid}`" class="mr-1.5 font-semibold hover:underline">{{ e.name }}</RouterLink>
@@ -109,7 +109,7 @@
                             <template v-else>{{ e.view.text }}</template>
                         </p>
                         <p v-if="e.view.detail" :class="['line-clamp-3 break-words whitespace-pre-line', e.kind.startsWith('comment') || e.kind.startsWith('review') ? 'mt-1 border-l-2 pl-2.5' : 'text-muted-foreground']">{{ e.view.detail }}</p>
-                        <button v-if="e.more" type="button" class="text-muted-foreground hover:text-primary underline underline-offset-2" :aria-expanded="opened.has(e.id)" @click="toggle(e.id)">{{ opened.has(e.id) ? t('收起') : t('展开') }}</button>
+                        <button v-if="e.more" type="button" class="text-muted-foreground hover:text-foreground underline underline-offset-2" :aria-expanded="opened.has(e.id)" @click="toggle(e.id)">{{ opened.has(e.id) ? t('收起') : t('展开') }}</button>
                         <ul v-if="e.more && opened.has(e.id)" class="mt-1 space-y-1">
                             <li v-for="m in e.more" :key="m.id" class="flex gap-3"><time class="text-muted-foreground w-11 shrink-0">{{ clock(m.at) }}</time><span>{{ m.view.text }}<span v-if="m.view.detail" class="text-muted-foreground block">{{ m.view.detail }}</span></span></li>
                         </ul>
@@ -127,6 +127,6 @@
                 </li>
             </ol>
         </section>
-        <Button v-if="more" variant="outline" class="mt-4 w-full rounded-xl" @click="older">{{ t('加载更早的动态') }}</Button>
+        <Button v-if="more" variant="outline" class="mt-4 w-full" @click="older">{{ t('加载更早的动态') }}</Button>
     </div>
 </template>

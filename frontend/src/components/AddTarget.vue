@@ -32,11 +32,11 @@
 
 <template>
     <form @submit.prevent="add">
-        <div class="flex flex-col gap-2 sm:flex-row">
+        <div class="flex gap-2">
             <Input v-model="target" required :autofocus="autofocus" placeholder="https://steamcommunity.com/id/…" :aria-label="t('目标的 Steam 主页链接、自定义名或 SteamID')"  />
-            <Button type="submit" class="shrink-0" :disabled="busy">{{ busy ? t('查找中…') : t('添加') }}</Button>
+            <Button type="submit" :disabled="busy">{{ busy ? t('查找中…') : t('添加') }}</Button>
         </div>
-        <p v-if="error" role="alert" class="text-destructive mt-2 text-sm">{{ error }}</p>
-        <p class="text-muted-foreground mt-2 text-xs">{{ t('粘贴 Steam 主页链接，也可以填自定义名或 SteamID。对方的好友会自动加入。') }}</p>
+        <p v-if="error" role="alert" class="text-destructive mt-2">{{ error }}</p>
+        <p class="text-muted-foreground mt-2">{{ t('粘贴 Steam 主页链接，也可以填自定义名或 SteamID。对方的好友会自动加入。') }}</p>
     </form>
 </template>

@@ -7,9 +7,9 @@
 
 <template>
     <span class="relative inline-flex shrink-0">
-        <Avatar :class="[size, 'rounded-full']">
+        <Avatar :class="[size, 'rounded-md']">
             <AvatarImage v-if="person.avatar" :src="person.avatar" alt="" />
-            <AvatarFallback class="rounded-full">{{ (person.name ?? '?').slice(0, 1) }}</AvatarFallback>
+            <AvatarFallback class="rounded-md">{{ (person.name ?? '?').slice(0, 1) }}</AvatarFallback>
         </Avatar>
         <span
             v-if="dot && person.status"

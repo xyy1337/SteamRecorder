@@ -180,11 +180,11 @@
 
     const triggerClass = computed(() => {
         return [
-            'relative inline-flex min-w-max shrink-0 cursor-pointer h-11 items-center justify-center rounded-lg px-3.5 text-sm font-medium whitespace-nowrap transition-colors',
-            'text-muted-foreground hover:text-foreground',
+            'relative inline-flex min-w-max shrink-0 cursor-pointer h-10 items-center justify-center px-3 text-sm font-medium whitespace-nowrap',
+            'text-muted-foreground transition-colors hover:text-foreground',
             'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring',
             'disabled:pointer-events-none disabled:opacity-50',
-            'data-[state=active]:text-primary data-[state=active]:font-semibold',
+            'data-[state=active]:text-primary',
             variant.value === 'equal' ? 'flex-1' : '',
             variant.value === 'pill' ? 'rounded-full' : ''
         ].join(' ');
@@ -192,7 +192,7 @@
 
     const headerClass = computed(() => {
         return [
-            'relative flex w-full min-w-0 shrink-0 items-center gap-1 border-b border-border',
+            'relative flex w-full min-w-0 shrink-0 items-center border-b border-border',
             variant.value === 'pill' ? 'rounded-full bg-muted' : '',
             sticky.value ? 'sticky top-0 z-10 bg-background' : '',
             background.value ? 'rounded-xl bg-(--profile-card) overflow-hidden' : ''
@@ -236,7 +236,7 @@
                         :aria-label="ariaLabel || undefined">
                         <TabsIndicator
                             class="pointer-events-none absolute left-0 bottom-0 h-0.5 w-(--reka-tabs-indicator-size) translate-x-(--reka-tabs-indicator-position) transition-[width,translate] duration-200 ease-out">
-                            <div class="from-primary to-(--brand-2) h-full w-full rounded-full bg-gradient-to-r" :style="indicatorStyle" />
+                            <div class="h-full w-full rounded-full bg-primary" :style="indicatorStyle" />
                         </TabsIndicator>
 
                         <TabsTrigger

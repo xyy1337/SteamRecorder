@@ -119,33 +119,31 @@
     <p v-if="error" role="alert" class="text-destructive mb-4">{{ error }}</p>
     <Skeleton v-if="!profile && !error" class="h-24 w-full" />
     <template v-if="profile">
-        <header class="bg-card/70 mb-4 flex flex-wrap items-start gap-x-4 gap-y-3 rounded-2xl border border-border p-4 shadow-sm sm:p-5">
-            <Person :person="{ ...profile, status: live?.status }" size="size-16 sm:size-20" />
+        <header class="mb-4 flex flex-wrap items-start gap-x-4 gap-y-3">
+            <Person :person="{ ...profile, status: live?.status }" size="size-16" />
             <div class="min-w-[min(100%-5rem,15rem)] flex-1">
-                <h1 class="flex flex-wrap items-center gap-2 text-2xl font-bold tracking-tight">
+                <h1 class="flex flex-wrap items-center gap-2 text-xl font-semibold">
                     <span class="break-words">{{ profile.name ?? id }}</span>
                     <Badge v-if="isTarget" variant="secondary">{{ t('目标') }}</Badge>
                     <Badge v-if="profile.level !== null" variant="outline">{{ t('{n} 级', { n: profile.level }) }}</Badge>
                 </h1>
-                <p v-if="live" :class="['mt-1 flex items-center gap-2 text-sm font-medium', statusColor(live)]"><GameIcon v-if="live.game" :appid="live.appid" :icon="live.icon" :name="live.game" size="size-5" />{{ statusText(live, store.now) }}</p>
-                <p v-if="bans" class="text-destructive mt-1 text-sm">{{ bans }}</p>
-                <p v-if="profile.summary" class="text-muted-foreground mt-2 line-clamp-3 whitespace-pre-line">{{ profile.summary }}</p>
-                <p class="text-muted-foreground mt-1.5 text-xs sm:text-sm">
+                <p v-if="live" :class="['flex items-center gap-2', statusColor(live)]"><GameIcon v-if="live.game" :appid="live.appid" :icon="live.icon" :name="live.game" size="size-6" />{{ statusText(live, store.now) }}</p>
+                <p v-if="bans" class="text-destructive">{{ bans }}</p>
+                <p v-if="profile.summary" class="text-muted-foreground mt-1 line-clamp-3 whitespace-pre-line">{{ profile.summary }}</p>
+                <p class="text-muted-foreground mt-1">
                     {{ facts }}
                 </p>
             </div>
-            <div class="flex flex-wrap items-center gap-2">
-                <Button v-if="!isTarget" variant="outline" size="sm" :disabled="adding" @click="watchHim">{{ t('设为目标') }}</Button>
-                <Button v-else-if="store.target?.steamid !== id" variant="outline" size="sm" @click="switchTo">{{ t('切换到这个目标') }}</Button>
-                <Button as="a" variant="outline" size="sm" :href="`https://steamcommunity.com/profiles/${id}`" target="_blank" rel="noreferrer"><ExternalLink />{{ t('Steam 主页') }}</Button>
-            </div>
+            <Button v-if="!isTarget" variant="outline" size="sm" :disabled="adding" @click="watchHim">{{ t('设为目标') }}</Button>
+            <Button v-else-if="store.target?.steamid !== id" variant="outline" size="sm" @click="switchTo">{{ t('切换到这个目标') }}</Button>
+            <Button as="a" variant="outline" size="sm" :href="`https://steamcommunity.com/profiles/${id}`" target="_blank" rel="noreferrer"><ExternalLink />{{ t('Steam 主页') }}</Button>
         </header>
 
         <NoteEditor :profile="profile" @saved="Object.assign(profile, $event)" />
         <TabsUnderline v-model="tab" :items="tabs" :aria-label="t('资料分类')"  unmount-on-hide>
             <template #timeline>
-                <div class="segmented my-3" role="group" :aria-label="t('时间范围')">
-                    <Button v-for="d in [7, 14, 30]" :key="d" size="sm" :variant="days === d ? 'default' : 'ghost'" :aria-pressed="days === d" @click="days = d">{{ t('{n} 天', { n: d }) }}</Button>
+                <div class="my-3 flex gap-2" role="group" :aria-label="t('时间范围')" >
+                    <Button v-for="d in [7, 14, 30]" :key="d" size="sm" :variant="days === d ? 'default' : 'outline'" :aria-pressed="days === d" @click="days = d">{{ t('{n} 天', { n: d }) }}</Button>
                 </div>
                 <Timeline v-if="timeline" :data="timeline" :days="days" :colors="colors" />
                 <Skeleton v-else class="h-60 w-full" />
@@ -153,7 +151,7 @@
             <template #events><Feed :steamid="id" :is-target="isTarget" /></template>
             <template #games>
                 <p v-if="!games?.length" class="text-muted-foreground py-6">{{ profile.playtime_public === 0 ? t('对方没有公开游戏时长。') : t('还没有读到游戏。') }}</p>
-                <table v-else class="w-full text-sm">
+                <table v-else class="w-full">
                     <thead class="text-muted-foreground text-left"><tr class="border-b"><th class="py-2 font-medium" colspan="2">{{ t('游戏') }}</th><th class="hidden font-medium sm:table-cell">{{ t('最近游玩') }}</th><th v-if="isTarget" class="hidden text-right font-medium sm:table-cell">{{ t('成就') }}</th><th class="text-right font-medium">{{ t('总时长') }}</th></tr></thead>
                     <tbody>
                         <tr v-for="g in games" :key="g.appid" class="border-b last:border-b-0">
@@ -189,7 +187,7 @@
                 <LoadState v-if="!lists.friends" :error="failed.friends" @retry="loadList('friends')" />
                 <p v-if="lists.friends && !lists.friends.length" class="text-muted-foreground py-6">{{ profile.friends_public === 0 ? t('好友列表未公开。') : t('没有读到好友。') }}</p>
                 <p v-if="!isTarget" class="text-muted-foreground my-3">{{ t('只显示监控名单内的好友。') }}</p>
-                <table v-if="lists.friends?.length" class="w-full text-sm">
+                <table v-if="lists.friends?.length" class="w-full">
                     <thead class="text-muted-foreground text-left"><tr class="border-b"><th class="py-2 font-medium">{{ t('好友') }}</th><th class="font-medium">{{ t('成为好友') }}</th><th class="text-right font-medium">{{ t('共同好友') }}</th></tr></thead>
                     <tbody>
                         <tr v-for="f in lists.friends" :key="f.steamid" class="border-b last:border-b-0">
@@ -234,14 +232,14 @@
                         <p v-if="!items('screenshot').length" class="text-muted-foreground">{{ none('screenshot', t('没有公开截图。')) }}</p>
                         <ul class="grid grid-cols-2 gap-3 sm:grid-cols-3">
                             <li v-for="s in items('screenshot')" :key="s.id">
-                                <a :href="`https://steamcommunity.com/sharedfiles/filedetails/?id=${s.id}`" target="_blank" rel="noreferrer"><img v-if="s.data.image" :src="`${s.data.image}?imw=512&ima=fit`" :alt="s.data.title || s.data.game || t('截图')" loading="lazy" class="bg-muted aspect-video w-full rounded-xl border border-border object-cover" /><span class="text-muted-foreground mt-1 block truncate">{{ [s.removed_at && t('已消失'), s.data.title || s.data.game].filter(Boolean).join(' · ') }}</span></a>
+                                <a :href="`https://steamcommunity.com/sharedfiles/filedetails/?id=${s.id}`" target="_blank" rel="noreferrer"><img v-if="s.data.image" :src="`${s.data.image}?imw=512&ima=fit`" :alt="s.data.title || s.data.game || t('截图')" loading="lazy" class="bg-muted aspect-video w-full rounded object-cover" /><span class="text-muted-foreground mt-1 block truncate">{{ [s.removed_at && t('已消失'), s.data.title || s.data.game].filter(Boolean).join(' · ') }}</span></a>
                             </li>
                         </ul>
                     </section>
                     <section v-for="[kind, title] in [['artwork', '作品'], ['guide', '指南']].filter(([k]) => items(k).length)" :key="kind">
                         <h2 class="mb-2 font-semibold">{{ t(title) }} {{ items(kind).length }}</h2>
                         <ul class="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                            <li v-for="s in items(kind)" :key="s.id"><a :href="`https://steamcommunity.com/sharedfiles/filedetails/?id=${s.id}`" target="_blank" rel="noreferrer"><img v-if="s.data.image" :src="s.data.image" alt="" loading="lazy" class="bg-muted aspect-video w-full rounded-xl border border-border object-cover" /><span class="mt-1 block truncate">{{ [s.removed_at && t('已消失'), s.data.title].filter(Boolean).join(' · ') }}</span></a></li>
+                            <li v-for="s in items(kind)" :key="s.id"><a :href="`https://steamcommunity.com/sharedfiles/filedetails/?id=${s.id}`" target="_blank" rel="noreferrer"><img v-if="s.data.image" :src="s.data.image" alt="" loading="lazy" class="bg-muted aspect-video w-full rounded object-cover" /><span class="mt-1 block truncate">{{ [s.removed_at && t('已消失'), s.data.title].filter(Boolean).join(' · ') }}</span></a></li>
                         </ul>
                     </section>
                     <section>

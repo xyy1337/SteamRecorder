@@ -24,11 +24,11 @@
 </script>
 
 <template>
-    <section v-if="info" class="bg-card/60 rounded-2xl border border-border p-5">
+    <section v-if="info">
         <h2 class="mb-3 text-base font-semibold">{{ t('数据') }}</h2>
         <dl class="grid grid-cols-[auto_1fr] items-center gap-x-6 gap-y-2">
             <dt class="text-muted-foreground">{{ t('明细保留多久') }}</dt>
-            <dd><select :value="info.retention_days" class="border-input bg-card/70 h-10 rounded-lg border px-3 text-sm" :aria-label="t('明细保留多久')" @change="keep"><option v-for="[d, text] in KEEP" :key="d" :value="d">{{ t(text) }}</option></select></dd>
+            <dd><select :value="info.retention_days" class="border-input bg-background h-9 rounded-md border px-2" :aria-label="t('明细保留多久')" @change="keep"><option v-for="[d, text] in KEEP" :key="d" :value="d">{{ t(text) }}</option></select></dd>
             <dt class="text-muted-foreground">{{ t('占用空间') }}</dt><dd>{{ (info.size / 1048576).toFixed(1) }} MB</dd>
             <dt class="text-muted-foreground">{{ t('自动备份') }}</dt>
             <dd :class="info.backup_failed ? 'text-warn' : ''">{{ info.backup_failed ? t('上次备份失败，请看服务器日志') : info.last_backup ? t('每天一次，留 7 份。上次：{time}', { time: ago(info.last_backup) }) : t('每天一次，留 7 份') }}</dd>
