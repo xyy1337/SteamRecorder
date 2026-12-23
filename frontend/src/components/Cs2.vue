@@ -1,4 +1,5 @@
 <script setup>
+    import { ExternalLink } from '@lucide/vue';
     import { computed, onMounted, ref } from 'vue';
     import { Badge } from '@/components/ui/badge';
     import { api } from '@/lib/api';
@@ -8,6 +9,9 @@
     import LoadState from './LoadState.vue';
 
     const props = defineProps({ steamid: { type: String, required: true } });
+    const base = import.meta.env.BASE_URL;
+    const profileUrl = computed(() => `https://leetify.com/app/profile/${props.steamid}`);
+    const matchUrl = (id) => `https://leetify.com/app/match-details/${id}`;
     const data = ref(null);
     const error = ref('');
 
@@ -67,7 +71,12 @@
                 <p v-if="ranks.length" class="mb-4 flex flex-wrap gap-2"><Badge v-for="r in ranks" :key="r" variant="outline">{{ r }}</Badge></p>
                 <p v-if="profile.privacy_mode === 'private'" class="text-muted-foreground mb-4">{{ t('对方在 Leetify 里设为私密，只能看到部分数据。') }}</p>
             </template>
-            <h2 v-if="matches.length" class="mb-1 font-semibold">{{ t('比赛记录') }}</h2>
+            <div v-if="matches.length" class="mb-2 flex items-center justify-between gap-3">
+                <h2 class="font-semibold">{{ t('比赛记录') }}</h2>
+                <a :href="profileUrl" target="_blank" rel="noreferrer" :title="t('在 Leetify 查看主页')" :aria-label="t('在 Leetify 查看主页')">
+                    <img :src="base + 'leetify-badge.png'" :alt="t('数据来自 Leetify')" class="h-8 w-auto rounded" />
+                </a>
+            </div>
             <table v-if="matches.length" class="w-full text-sm tabular-nums sm:text-base">
                 <thead class="text-muted-foreground text-left">
                     <tr class="border-b">
@@ -79,6 +88,7 @@
                         <th class="hidden text-right font-medium sm:table-cell">ADR</th>
                         <th class="hidden text-right font-medium sm:table-cell">{{ t('爆头') }}</th>
                         <th class="text-right font-medium">{{ t('评分') }}</th>
+                        <th class="w-6"><span class="sr-only">{{ t('Leetify 链接') }}</span></th>
                     </tr>
                 </thead>
                 <tbody>
@@ -91,6 +101,11 @@
                         <td class="hidden text-right sm:table-cell">{{ m.adr != null ? Number(m.adr).toFixed(1) : '—' }}</td>
                         <td class="hidden text-right sm:table-cell">{{ m.hs_kills ?? '—' }}</td>
                         <td class="text-right">{{ ratingText(m.rating) }}</td>
+                        <td class="pl-2 text-right">
+                            <a :href="matchUrl(m.id)" target="_blank" rel="noreferrer" :title="t('在 Leetify 查看这场比赛')" :aria-label="t('在 Leetify 查看这场比赛')" class="text-muted-foreground hover:text-foreground inline-flex align-middle">
+                                <ExternalLink class="size-4" aria-hidden="true" />
+                            </a>
+                        </td>
                     </tr>
                 </tbody>
             </table>
