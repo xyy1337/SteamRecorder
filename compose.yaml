@@ -1,7 +1,10 @@
 name: steamrecorder
 services:
   steamrecorder:
-    build: .
+    build:
+      context: .
+      args:
+        VITE_BASE: ${VITE_BASE:-/}
     image: steamrecorder
     restart: unless-stopped
     ports:

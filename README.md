@@ -2,17 +2,32 @@
 
 [English](README.en.md)
 
-记录 Steam 目标和好友什么时候玩了什么、玩了多久、可能和谁一起玩。装在自己的服务器上，用网页查看，只有你能登录。
+自部署的 Steam 公开动态与 CS2 战绩记录工具。装在自己的服务器上，持续记录指定目标和其好友什么时候玩了什么、玩了多久、可能和谁一起玩，并整合 Leetify 的 CS2 比赛数据。网页只有你一个人能登录，支持中英文、深色/浅色主题和手机访问。
 
 ![动态](docs/images/feed.png)
 
-- **动态和时间线**：上下线、游戏、CS2 比赛记录（来自 Leetify）、游戏库和愿望单增减、主页装扮、成就、徽章、好友和群组增减、留言、截图、作品、指南、评测、资料和封禁变化。
-- **隐身也能看出来**：对方显示离线但游戏时长在涨时，推断大概什么时候玩了多久，并标明是推断。
-- **和谁玩**：按同房间、同服务器、开始结束时间判断，分成“很可能”“可能”“线索”。
-- **好友关系图**：看好友之间谁认识谁，也能给人加备注和标签。
-- **统计**：7、30、90 天的每日时长、游戏排行、和好友对比。
+## 功能
+
+- **动态和时间线**：上下线、正在玩的游戏、CS2 比赛记录、游戏库与愿望单增减、主页装扮、成就、徽章、好友和群组增减、主页留言、截图、作品、指南、评测、个人资料和封禁变化。可按类别筛选，每条 CS2 比赛动态都带 Leetify 单场详情外链。
+- **CS2 比赛记录（Leetify）**
+  - 摘要指标：比赛场次、胜率、爆头率、反应时间、预瞄、瞄准评分（Aim Rating）、道具评分。
+  - 平台段位：优先模式 Premier 按 CS2 官方分段配色显示斜切徽章，另支持完美世界竞技平台、FACEIT、竞技与搭档模式段位图标。
+  - 每场明细：地图、平台来源、比分、胜负平、本场段位图标与分数变化、K/D/A、ADR、爆头率、Leetify Rating，以及跳转 `leetify.com` 本场详情的外链。
+  - 标题旁显示明暗自适应的 “Data provided by leetify” 徽章，点击新窗口打开该被监测人的 Leetify 主页。
+- **CS 队友（独立标签页）**：基于 Leetify 最近 100 场比赛统计同队玩家，只显示同队 **2 场及以上** 的人，列出同队场次、胜率、估算时长和最近同队时间。第三方平台对局会标明平台（如完美平台、FACEIT），在平台昵称后附上 Steam ID，所有头像统一使用 Steam 头像。
+- **隐身游玩推断**：对方显示离线但游戏时长在涨时，推断大概什么时候玩了多久，并明确标注为“推断”。
+- **和谁玩**：最近 30 天，按 Steam 房间/服务器标识和游戏时段重叠推测好友同玩记录，分三档：
+  - **很可能**：出现在同一房间或同一服务器；
+  - **可能**：同一款游戏重叠至少 12 分钟，且开始或结束时间相差在 15 分钟内；
+  - **线索**：仅时间重叠（可展开查看，不计入“一起玩时长”）。隐身推断时段不参与统计。
+- **好友关系图**：查看好友之间谁认识谁，给好友加备注和标签。
+- **统计**：7、30、90 天的每日时长柱状图、玩得最多的游戏（含其中隐身游玩估算）、Steam 总时长排行和好友时长对比。
 - **其他网站**：一键打开 CSRep、CSStats、Leetify、FACEIT Finder 等网站上的资料。
-- 可以看多个目标，一次显示一个；中英文，浅色深色，手机可用；每天自动备份。
+- **多目标与数据管理**：可添加多个目标，左上角切换，每个目标的好友列表和页面互不混淆；没在看的目标也在后台继续记录。每天自动备份（保留最近 7 份），支持在网页导出不含密码和 Key 的 SQLite 数据文件，也可设置明细保留时长。
+
+| CS2 比赛记录 | CS 队友 |
+|---|---|
+| ![CS2 比赛记录](docs/images/cs2.png) | ![CS 队友](docs/images/cs-teammates.png) |
 
 | 统计 | 关系图 |
 |---|---|
@@ -22,30 +37,67 @@
 
 ## 安装
 
-需要一台装了 [Docker](https://docs.docker.com/engine/install/) 的 Linux 服务器或电脑：
+需要一台装了 [Docker](https://docs.docker.com/engine/install/)（含 Compose）的 Linux 服务器或电脑：
 
 ```bash
 git clone <你的仓库地址> steamrecorder && cd steamrecorder && ./install.sh
 ```
 
-装完会显示网址和随机密码。登录后按页面提示换密码、填 Steam API Key 和 [Leetify API Key](https://leetify.com/app/developer)、添加要看的人。更新、远程访问、备份等见 [部署教程](docs/部署教程.md)。
+第一次构建需要几分钟。装完会显示访问地址（默认 `http://127.0.0.1:8890`）和随机初始密码。网页默认只监听本机 `127.0.0.1`，不直接暴露到公网。
+
+**远程服务器**：先在自己电脑上运行 `ssh -L 8890:127.0.0.1:8890 用户名@服务器地址` 并保持窗口开着，再打开 `http://127.0.0.1:8890`；或按 [部署教程](docs/部署教程.md) 用 Caddy / Nginx 配 HTTPS 域名访问。
+
+### 第一次登录
+
+登录后按页面引导完成四步：
+
+1. **修改密码**：换成至少 10 位的新密码。
+2. **Steam API Key**：在 <https://steamcommunity.com/dev/apikey> 申请（域名填 `localhost` 即可，Steam 账号需消费满 5 美元）。程序先验证再保存。
+3. **Leetify API Key**：在 <https://leetify.com/app/developer> 登记应用获取，用于 CS2 比赛数据；平台段位图标与 CS 队友补充数据来自 Leetify 网页公开接口。同样先验证再保存。
+4. **添加要看的人**：粘贴 Steam 主页链接、自定义 URL 名或 64 位 SteamID。对方的好友会自动加入追踪。
+
+对方需在 Steam 隐私设置里公开“游戏详情”和“好友列表”，否则对应内容显示“未公开”。动态和在线记录从安装后开始积累，无法回溯安装前的在线历史。
+
+### 日常维护
+
+以下命令都在项目目录里执行：
+
+| 要做的事 | 命令 |
+|---|---|
+| 更新到最新版（保留数据） | `git pull && ./install.sh` |
+| 忘记密码，生成新随机密码 | `docker compose exec steamrecorder steamrecorder reset-password` |
+| 查看运行日志 | `docker compose logs --tail 50` |
+| 停止 / 启动 | `docker compose stop` / `docker compose start` |
+| 卸载（保留数据卷） | `docker compose down` |
+
+更多内容（备份与恢复、改端口 `STEAMRECORDER_PORT`、子路径部署 `VITE_BASE`、HTTPS 反代配置、常见问题）见 [docs/部署教程.md](docs/部署教程.md)。
+
+## 环境变量（可选）
+
+一般直接在网页里填 Key 即可。复制 `.env.example` 为 `.env` 后可配置：
+
+- `STEAMRECORDER_PORT`：宿主机映射端口，默认 `8890`。
+- `STEAM_API_KEY` / `LEETIFY_API_KEY`：写在这里则以环境变量为准，网页里不能再修改。
+- `VITE_BASE`：网页路径前缀，默认 `/`。若要挂在子路径（如 `/steamrecorder/`），设为 `/steamrecorder/` 后重新运行 `./install.sh`，并让反代转发时去掉该前缀（详见部署教程）。
+
+请勿把填了真实 Key 的 `.env` 提交到 Git 仓库（仓库已默认忽略它）。
 
 ## 使用前请知道
 
-- 只读取公开数据，不登录对方账号，不绕过隐私设置。对方没公开的内容会显示“未公开”，看不到。
-- 装好之后才开始记录，看不到以前的在线情况。
+- 只读取公开数据，不登录对方账号，不绕过 Steam 隐私设置。
 - 请遵守 [Steam Web API 条款](https://steamcommunity.com/dev/apiterms)和当地法律。条款对获取他人数据有限制，监控他人有合规风险，Key 也可能被停用。请不要用来骚扰或跟踪别人。
-- 本项目与 Valve 无关。
+- 本项目与 Valve 及 Leetify 均无隶属关系。“Leetify”及相关徽章、段位图标归其权利人所有。
+- 代码采用 [MIT 许可证](LICENSE)，第三方代码来源见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
 
 ## 开发
 
-需要 [uv](https://docs.astral.sh/uv/) 和 Node.js：
+技术栈：FastAPI + SQLite + httpx（Python ≥ 3.12），Vue 3 + Vite + Tailwind CSS。需要 [uv](https://docs.astral.sh/uv/) 和 Node.js。非 Docker 方式直接运行后端时依赖 POSIX 文件锁（`fcntl`），请在 Linux、macOS 或 WSL 下开发（Windows 可直接用 Docker 运行）。
 
 ```bash
 uv sync && (cd frontend && npm ci && npm run build)
-uv run python scripts/demo.py          # 用虚构数据看界面，不访问 Steam
-uv run steamrecorder serve                    # 采集 + 网页，http://127.0.0.1:8890，数据在 data/
-./scripts/check.sh                     # 检查和测试
+uv run python scripts/demo.py        # 全虚构数据预览界面：http://127.0.0.1:8891，密码 demo-password，不访问 Steam
+uv run steamrecorder serve           # 采集 + 网页：http://127.0.0.1:8890，数据存于 data/（可加 --host / --port）
+./scripts/check.sh                  # ruff、i18n 漏译检查与 pytest
 ```
 
-代码采用 [MIT 许可证](LICENSE)，第三方来源见 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)。
+其他命令行子命令：`uv run steamrecorder --help`（支持 `check`、`add`、`remove`、`status`、`run`、`reset-password`、`serve`）。

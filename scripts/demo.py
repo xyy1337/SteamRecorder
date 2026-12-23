@@ -98,7 +98,7 @@ events += [
     (A, "profile", NOW - 52 * H, {"field": "name", "old": "林", "new": "小林"}),
 ]
 LEETIFY = {"name": "小林", "privacy_mode": "public", "winrate": 0.56, "total_matches": 312, "first_match_date": "2023-09-02T10:00:00.000Z",
-           "ranks": {"leetify": 5.8, "premier": 14500, "faceit": 6, "faceit_elo": 1180},
+           "ranks": {"leetify": 5.8, "premier": 14500, "faceit": 6, "faceit_elo": 1180, "perfect_world": 2062},
            "rating": {"aim": 62.5, "positioning": 58.1, "utility": 44.3, "clutch": 51.0, "opening": 49.2},
            "stats": {"accuracy_head": 0.43, "accuracy_enemy_spotted": 0.21, "reaction_time_ms": 612, "preaim": 8.4}}
 MATCHES = [
@@ -107,7 +107,8 @@ MATCHES = [
     ("m-3", NOW - 2.2 * D, "faceit", "de_mirage", "win", 13, 11, 21, 17, 7, 9, 2380, 84.1, 1.06, 1.14, 3, 13, 11),
     ("m-4", NOW - 2.9 * D, "matchmaking_competitive", "de_nuke", "tie", 12, 12, 18, 18, 4, 8, 2010, 76.2, 1.0, 1.02, 2, 12, 12),
     ("m-5", NOW - 3.6 * D, "matchmaking_premier", "de_ancient", "win", 13, 7, 19, 12, 6, 7, 2140, 88.0, 1.25, 1.21, 3, 13, 7),
-    ("m-6", NOW - 4.1 * D, "matchmaking_premier", "de_anubis", "loss", 10, 13, 16, 20, 2, 5, 1720, 64.5, 0.8, 0.87, 1, 10, 13),
+    ("m-6", NOW - 4.1 * D, "perfect_world_arena", "de_anubis", "loss", 10, 13, 16, 20, 2, 5, 1720, 64.5, 0.8, 0.87, 1, 10, 13),
+    ("m-7", NOW - 0.2 * H, "perfect_world_arena", "de_mirage", "win", 13, 8, 22, 14, 5, 10, 2450, 96.0, 1.12, 1.18, 5, 13, 8),
 ]
 events += [
     (A, "cs2", NOW - 0.4 * H, {"match": True, "match_id": "m-1", "map": "de_dust2", "outcome": "win", "score_for": 13, "score_against": 9,
@@ -125,6 +126,33 @@ for row in MATCHES:
     con.execute("""INSERT INTO leetify_matches (steamid, match_id, finished_at, data_source, map_name, outcome, score_for, score_against,
                    kills, deaths, assists, hs_kills, damage, adr, kd, rating, mvps, rounds_won, rounds_lost, seen_at, notified)
                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)""", (A, *row, NOW))
+# 虚构的每场段位与同队队友（CS 队友页演示）
+for idx, row in enumerate(MATCHES):
+    mid, source = row[0], row[2]
+    rank, rank_type = (14500 + idx * 12, 11) if "premier" in source else (8, 12)
+    if source == "faceit":
+        rank, rank_type = 6, None
+    elif source == "perfect_world_arena":
+        rank, rank_type = 1950 + idx * 18, None
+    mates = []
+    if idx % 2 == 0 or source != "perfect_world_arena":
+        mates.append({"id": sid(1), "name": NAMES[1]})
+    if idx % 3 != 1:
+        mates.append({"id": sid(2), "name": NAMES[2]})
+    if source == "perfect_world_arena":
+        mates.append({"id": "76561198000008888", "name": "完美路人小甲"})
+    else:
+        mates.append({"id": "76561198000009988", "name": "路人小乙"})
+    con.execute("UPDATE leetify_matches SET rank = ?, rank_type = ?, teammates = ? WHERE steamid = ? AND match_id = ?",
+                (rank, rank_type, json.dumps(mates, ensure_ascii=False), A, mid))
+# 最近 7 天的时长样本，让统计页图表有数据
+for day_offset in range(7, 0, -1):
+    base = NOW - day_offset * D
+    for app, mins in ((730, 120 + day_offset * 7), (438100, 60 + day_offset * 3), (105600, 40)):
+        prev = (7 - day_offset) * mins * 3
+        for step, add in ((0, 0), (1, mins // 2), (2, mins)):
+            con.execute("INSERT INTO playtime_log VALUES (?, ?, ?, ?, ?)",
+                        (A, app, base + step * 2 * H, 90000 // 4 + prev + add, int(base - 600)))
 con.execute("UPDATE profiles SET leetify = ?, leetify_at = ? WHERE steamid = ?", (json.dumps(LEETIFY), NOW - 0.4 * H, A))
 con.execute("UPDATE profiles SET look = ? WHERE steamid = ?", (json.dumps({"profile_background": {"name": "Classroom"}, "avatar_frame": {"name": "粉红猫掌"},
                                                                           "showcases": [{"type": 13}, {"type": 6}]}), A))
