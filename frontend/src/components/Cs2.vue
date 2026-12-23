@@ -4,7 +4,7 @@
     import { Badge } from '@/components/ui/badge';
     import LeetifyBadge from './LeetifyBadge.vue';
     import { api } from '@/lib/api';
-    import { mapName, outcomeName, ratio, sourceName } from '@/lib/cs2';
+    import { mapName, outcomeName, rankInfo, ratio, sourceName } from '@/lib/cs2';
     import { ago, clock, day } from '@/lib/format';
     import { t } from '@/lib/i18n';
     import LoadState from './LoadState.vue';
@@ -27,6 +27,7 @@
 
     const profile = computed(() => data.value?.profile ?? null);
     const matches = computed(() => data.value?.matches ?? []);
+    const rows = computed(() => matches.value.map((m) => ({ ...m, rankInfo: rankInfo(m) })));
     const summary = computed(() => {
         const p = profile.value;
         if (!p || p.not_found) return [];
@@ -84,6 +85,7 @@
                         <th class="pr-2 font-medium">{{ t('地图') }}</th>
                         <th class="pr-2 font-medium">{{ t('比分') }}</th>
                         <th class="pr-2 font-medium">{{ t('结果') }}</th>
+                        <th class="pr-2 text-center font-medium">{{ t('段位') }}</th>
                         <th class="text-right font-medium">K/D/A</th>
                         <th class="hidden text-right font-medium sm:table-cell">ADR</th>
                         <th class="hidden text-right font-medium sm:table-cell">{{ t('爆头') }}</th>
@@ -92,11 +94,18 @@
                     </tr>
                 </thead>
                 <tbody>
-                    <tr v-for="m in matches" :key="m.id" class="border-b last:border-b-0">
+                    <tr v-for="m in rows" :key="m.id" class="border-b last:border-b-0">
                         <td class="py-2 pr-2 whitespace-nowrap"><span class="block">{{ day(m.finished_at) }}</span><span class="text-muted-foreground block text-xs">{{ clock(m.finished_at) }}</span></td>
                         <td class="pr-2"><span class="block">{{ mapName(m.map_name) }}</span><span class="text-muted-foreground block text-xs">{{ t(sourceName(m.data_source)) }}</span></td>
                         <td class="pr-2 whitespace-nowrap">{{ m.score_for }} : {{ m.score_against }}</td>
                         <td class="pr-2"><Badge :variant="badgeVariant(m.outcome)">{{ t(outcomeName(m.outcome)) }}</Badge></td>
+                        <td class="pr-2 text-center">
+                            <template v-if="m.rankInfo">
+                                <img v-if="m.rankInfo.src" :src="m.rankInfo.src" :alt="m.rankInfo.title" :title="m.rankInfo.title" loading="lazy" class="inline-block h-6 w-auto max-w-12 align-middle" />
+                                <span v-else :title="m.rankInfo.title" class="inline-block rounded px-1.5 py-0.5 align-middle text-xs font-bold text-white" style="background: linear-gradient(135deg, #a855f7, #7c3aed)">{{ m.rankInfo.text }}</span>
+                            </template>
+                            <span v-else class="text-muted-foreground">—</span>
+                        </td>
                         <td class="text-right whitespace-nowrap">{{ m.kills }}/{{ m.deaths }}/{{ m.assists }}</td>
                         <td class="hidden text-right sm:table-cell">{{ m.adr != null ? Number(m.adr).toFixed(1) : '—' }}</td>
                         <td class="hidden text-right sm:table-cell">{{ m.hs_kills ?? '—' }}</td>

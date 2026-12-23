@@ -377,6 +377,7 @@ class Collector:
             matches = await self.leetify.matches(steamid)
             summary = await self.leetify.profile(steamid)
             extra = await self.leetify.sidebar_ranks(steamid)
+            history = await self.leetify.match_history(steamid)
         except LeetifyPlayerNotFound:
             with transaction(self.con):
                 if self._exists(steamid):
@@ -386,6 +387,10 @@ class Collector:
             return
         now = self.clock()
         rows = [row for m in matches if (row := leetify_match(steamid, m)) is not None]
+        rank_map: dict[int, tuple[Any, Any]] = {}
+        for g in history:
+            if isinstance(g, dict) and (ts := _parse_time(g.get("gameFinishedAt"))) is not None:
+                rank_map[int(ts)] = (g.get("rank"), g.get("matchmakingRankType"))
         with transaction(self.con):
             if not self._exists(steamid):
                 return
@@ -394,19 +399,21 @@ class Collector:
             known = {r["match_id"] for r in self.con.execute("SELECT match_id FROM leetify_matches WHERE steamid = ?", (steamid,))}
             for row in rows:
                 match_id = row[0]
+                rank, rank_type = rank_map.get(int(row[1]), (None, None))
                 if match_id in known:
                     self.con.execute(
                         """UPDATE leetify_matches SET finished_at = ?, data_source = ?, map_name = ?, outcome = ?, score_for = ?,
                              score_against = ?, kills = ?, deaths = ?, assists = ?, hs_kills = ?, damage = ?, adr = ?, kd = ?,
-                             rating = ?, mvps = ?, rounds_won = ?, rounds_lost = ?, seen_at = ? WHERE steamid = ? AND match_id = ?""",
-                        (*row[1:], now, steamid, match_id))
+                             rating = ?, mvps = ?, rounds_won = ?, rounds_lost = ?, seen_at = ?, rank = ?, rank_type = ?
+                           WHERE steamid = ? AND match_id = ?""",
+                        (*row[1:], now, rank, rank_type, steamid, match_id))
                     continue
                 old_match = first or row[1] < profile["added_at"]
                 self.con.execute(
                     """INSERT INTO leetify_matches (steamid, match_id, finished_at, data_source, map_name, outcome, score_for,
                          score_against, kills, deaths, assists, hs_kills, damage, adr, kd, rating, mvps, rounds_won, rounds_lost,
-                         seen_at, notified) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                    (steamid, *row, now, 1 if old_match else 0))
+                         seen_at, rank, rank_type, notified) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    (steamid, *row, now, rank, rank_type, 1 if old_match else 0))
                 self._event(steamid, "cs2", when=row[1], match=True, match_id=match_id, map=row[3], outcome=row[4],
                             score_for=row[5], score_against=row[6], kills=row[7], deaths=row[8], assists=row[9],
                             hs_kills=row[10], damage=row[11], adr=row[12], rating=row[14], mvps=row[15], data_source=row[2],

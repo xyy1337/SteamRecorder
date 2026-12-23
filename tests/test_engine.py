@@ -49,6 +49,8 @@ class Leetify:
         self.key = "k"
         self.profiles: dict[str, dict] = {}
         self.games: dict[str, list[dict]] = {}
+        self.history = [{"gameFinishedAt": iso(T0 - 3 * DAY), "dataSource": "matchmaking_competitive", "mapName": "de_dust2",
+                         "rank": 9, "matchmakingRankType": 12, "leetifyRating": 0.11}]
         self.sidebar = {"ranks": [{"mapName": None, "dataSource": "perfect_world_arena", "latest": 2262},
                                   {"mapName": None, "dataSource": "faceit", "latest": 7},
                                   {"mapName": "de_dust2", "dataSource": "matchmaking_competitive", "latest": 8}],
@@ -62,6 +64,8 @@ class Leetify:
             return self.fail() if callable(self.fail) else self.fail
         if req.url.path.endswith("/sidebar-games"):
             return httpx.Response(200, json=self.sidebar)
+        if req.url.path.endswith("/match-history"):
+            return httpx.Response(200, json={"games": self.history})
         if req.headers.get("authorization") != f"Bearer {self.key}":
             return httpx.Response(401, json={"error": "A valid API key is required"})
         sid = req.url.params["steam64_id"]
@@ -229,8 +233,8 @@ def test_leetify_matches_become_events(world):
     world.leetify.games[A] = [leetify_match("m-old", T0 - 3 * DAY), leetify_match("m-old2", T0 - 4 * DAY, win=False)]
     go(c, world, 60)
     assert kinds(c) == []  # 首次同步的历史比赛标为 past，不算新动态
-    rows = c.con.execute("SELECT match_id, notified FROM leetify_matches WHERE steamid = ? ORDER BY match_id", (A,)).fetchall()
-    assert [tuple(r) for r in rows] == [("m-old", 1), ("m-old2", 1)]
+    rows = c.con.execute("SELECT match_id, notified, rank, rank_type FROM leetify_matches WHERE steamid = ? ORDER BY match_id", (A,)).fetchall()
+    assert [tuple(r) for r in rows] == [("m-old", 1, 9, 12), ("m-old2", 1, None, None)]
     history = [json.loads(r[0]) for r in c.con.execute("SELECT data FROM events WHERE kind = 'cs2' ORDER BY at")]
     assert [(e["match_id"], e.get("past")) for e in history] == [("m-old2", True), ("m-old", True)]
     summary = json.loads(c.con.execute("SELECT leetify FROM profiles WHERE steamid = ?", (A,)).fetchone()[0])

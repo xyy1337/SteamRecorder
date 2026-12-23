@@ -28,7 +28,7 @@ from .auth import COOKIE, TTL, Auth
 
 PROBE_ID = "76561197960287930"  # Steam 文档里的示例账号，只用来验证 Key
 log = logging.getLogger(__name__)
-CSP = ("default-src 'self'; img-src 'self' data: https://*.steamstatic.com https://images.steamusercontent.com; "
+CSP = ("default-src 'self'; img-src 'self' data: https://*.steamstatic.com https://images.steamusercontent.com https://leetify.com; "
        "style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
 DIST = Path(__file__).resolve().parents[3] / "frontend" / "dist"
 
@@ -255,7 +255,7 @@ def create_app(collector: Collector, auth: Auth, *, collect: bool = True, dist: 
         raw = json.loads(p["leetify"] or "{}")
         matches = [dict(r) for r in con.execute(
             """SELECT match_id AS id, finished_at, data_source, map_name, outcome, score_for, score_against, kills, deaths,
-                 assists, hs_kills, damage, adr, kd, rating, mvps, rounds_won, rounds_lost, notified
+                 assists, hs_kills, damage, adr, kd, rating, mvps, rounds_won, rounds_lost, notified, rank, rank_type
                FROM leetify_matches WHERE steamid = ? ORDER BY finished_at DESC LIMIT 100""", (steamid,))]
         return {"profile": raw or None, "matches": matches, "at": p["leetify_at"], "has_key": collector.leetify.has_key,
                 "error": collector.leetify_error}

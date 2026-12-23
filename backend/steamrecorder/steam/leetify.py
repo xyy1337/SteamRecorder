@@ -134,3 +134,15 @@ class LeetifyClient:
         if elo is not None:
             out["faceit_elo"] = elo
         return out
+
+    async def match_history(self, steamid: str) -> list[dict[str, Any]]:
+        """Leetify 网页用的公开接口：最近 30 场比赛的段位。拿不到就返回空列表。"""
+        try:
+            resp = await self._public.get(f"{PUBLIC}/api/profile/{steamid}/match-history")
+            if resp.status_code != 200:
+                return []
+            data = resp.json()
+        except (httpx.TransportError, ValueError):
+            return []
+        games = data.get("games") if isinstance(data, dict) else None
+        return games if isinstance(games, list) else []
