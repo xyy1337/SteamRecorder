@@ -45,7 +45,11 @@ class LeetifyClient:
         )
         self._public = httpx.AsyncClient(
             timeout=15, transport=transport,
-            headers={"User-Agent": "steamrecorder", "Accept": "application/json"},
+            headers={
+                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:162.0) Gecko/20100101 Firefox/162.0",
+                "Accept": "application/json",
+                "Referer": "https://leetify.com/",
+            },
         )
         self.transport = transport
         self._retries, self._sleep = retries, sleep
@@ -161,4 +165,29 @@ class LeetifyClient:
                         if isinstance(ranks, dict) and ranks.get("rankValue") is not None:
                             out[str(g["id"])] = {"rank": ranks.get("rankValue"), "rank_type": ranks.get("rankType")}
                         break
+        return out
+
+    async def game_teammates(self, steamid: str, match_id: str) -> list[dict[str, str]] | None:
+        """Leetify 网页公开接口：某场比赛的同队队友（不需要 Key）。失败返回 None，没有数据返回 []。"""
+        try:
+            resp = await self._public.get(f"{PUBLIC}/api/games/{match_id}")
+            if resp.status_code != 200:
+                return None
+            data = resp.json()
+        except (httpx.TransportError, ValueError):
+            return None
+        if not isinstance(data, dict):
+            return None
+        stats = data.get("playerStats") or []
+        me = next((p for p in stats if isinstance(p, dict) and str(p.get("steam64Id")) == steamid), None)
+        if me is None or me.get("initialTeamNumber") is None:
+            return []
+        team = me.get("initialTeamNumber")
+        out: list[dict[str, str]] = []
+        for p in stats:
+            if not isinstance(p, dict) or not p.get("steam64Id") or str(p.get("steam64Id")) == steamid:
+                continue
+            if p.get("initialTeamNumber") != team:
+                continue
+            out.append({"id": str(p["steam64Id"]), "name": p.get("name") or ""})
         return out

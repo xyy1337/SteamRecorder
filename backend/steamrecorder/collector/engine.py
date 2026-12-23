@@ -76,21 +76,12 @@ def leetify_match(steamid: str, match: dict[str, Any]) -> tuple[Any, ...] | None
         else:
             other = _num(ts.get("score"), int) or 0
     outcome = "win" if own > other else "loss" if own < other else "tie"
-    teammates: list[dict[str, str]] = []
-    if team is not None:
-        seen: set[str] = set()
-        for st in match.get("stats") or []:
-            mate = st.get("steam64_id")
-            if not mate or str(mate) == steamid or st.get("initial_team_number") != team or str(mate) in seen:
-                continue
-            seen.add(str(mate))
-            teammates.append({"id": str(mate), "name": st.get("name") or ""})
     return (
         str(match_id), finished, match.get("data_source"), match.get("map_name"), outcome, own, other,
         _num(stats.get("total_kills"), int), _num(stats.get("total_deaths"), int), _num(stats.get("total_assists"), int),
         _num(stats.get("total_hs_kills"), int), _num(stats.get("total_damage"), int), _num(stats.get("dpr"), float),
         _num(stats.get("kd_ratio"), float), _num(stats.get("leetify_rating"), float), _num(stats.get("mvps"), int),
-        _num(stats.get("rounds_won"), int), _num(stats.get("rounds_lost"), int), teammates,
+        _num(stats.get("rounds_won"), int), _num(stats.get("rounds_lost"), int),
     )
 ACH_PRIVATE = -1  # achievement_checks.total：这款游戏的成就未公开
 
@@ -105,6 +96,8 @@ class Collector:
         self.leetify = leetify or LeetifyClient(settings.leetify_key)
         self.leetify_error: str | None = None
         self.leetify_paused_until = 0.0
+        self.leetify_web_paused_until = 0.0
+        self.teammate_delay = 0.8
         self.paused_until = 0.0
         # 存库：重启后也要等满，不能马上再去碰限制
         paused = con.execute("SELECT until FROM pauses WHERE source = 'community'").fetchone()
@@ -407,16 +400,15 @@ class Collector:
                     self.con.execute(
                         """UPDATE leetify_matches SET finished_at = ?, data_source = ?, map_name = ?, outcome = ?, score_for = ?,
                              score_against = ?, kills = ?, deaths = ?, assists = ?, hs_kills = ?, damage = ?, adr = ?, kd = ?,
-                             rating = ?, mvps = ?, rounds_won = ?, rounds_lost = ?, teammates = ?, seen_at = ?
-                           WHERE steamid = ? AND match_id = ?""",
-                        (*row[1:18], json.dumps(row[18], ensure_ascii=False), now, steamid, match_id))
+                             rating = ?, mvps = ?, rounds_won = ?, rounds_lost = ?, seen_at = ? WHERE steamid = ? AND match_id = ?""",
+                        (*row[1:], now, steamid, match_id))
                     continue
                 old_match = first or row[1] < profile["added_at"]
                 self.con.execute(
                     """INSERT INTO leetify_matches (steamid, match_id, finished_at, data_source, map_name, outcome, score_for,
                          score_against, kills, deaths, assists, hs_kills, damage, adr, kd, rating, mvps, rounds_won, rounds_lost,
-                         teammates, seen_at, notified) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                    (steamid, *row[:18], json.dumps(row[18], ensure_ascii=False), now, 1 if old_match else 0))
+                         seen_at, notified) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    (steamid, *row, now, 1 if old_match else 0))
                 self._event(steamid, "cs2", when=row[1], match=True, match_id=match_id, map=row[3], outcome=row[4],
                             score_for=row[5], score_against=row[6], kills=row[7], deaths=row[8], assists=row[9],
                             hs_kills=row[10], damage=row[11], adr=row[12], rating=row[14], mvps=row[15], data_source=row[2],
@@ -431,6 +423,26 @@ class Collector:
             self.con.execute("UPDATE profiles SET leetify = ?, leetify_at = ? WHERE steamid = ?",
                              (json.dumps(stored, ensure_ascii=False), now, steamid))
         await self._backfill_ranks(steamid)
+        await self._backfill_teammates(steamid)
+
+    async def _backfill_teammates(self, steamid: str) -> None:
+        """给还没有队友数据的比赛补上同队队友（Leetify 单场详情，放慢速度，限流就暂停）。"""
+        if self.clock() < self.leetify_web_paused_until:
+            return
+        rows = self.con.execute(
+            "SELECT match_id FROM leetify_matches WHERE steamid = ? AND teammates IS NULL ORDER BY finished_at DESC LIMIT 100", (steamid,)
+        ).fetchall()
+        for r in rows:
+            mates = await self.leetify.game_teammates(steamid, r["match_id"])
+            if mates is None:
+                self.leetify_web_paused_until = self.clock() + 600
+                return
+            with transaction(self.con):
+                if not self._exists(steamid):
+                    return
+                self.con.execute("UPDATE leetify_matches SET teammates = ? WHERE steamid = ? AND match_id = ?",
+                                 (json.dumps(mates, ensure_ascii=False), steamid, r["match_id"]))
+            await asyncio.sleep(self.teammate_delay)
 
     async def _backfill_ranks(self, steamid: str) -> None:
         """给还没有段位的比赛补上段位（Leetify 网页公开接口，批量请求）。"""

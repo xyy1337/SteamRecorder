@@ -34,7 +34,6 @@ def leetify_match(mid: str, finished: float, *, map_name: str = "de_dust2", win:
         "team_scores": [{"team_number": 1, "score": other}, {"team_number": team, "score": own}],
         "stats": [
             {"steam64_id": "76561198000009999", "name": "other", "initial_team_number": 1, "total_kills": 5, "total_deaths": 5},
-            {"steam64_id": "76561198000007777", "name": "Mate", "initial_team_number": team, "total_kills": 10, "total_deaths": 10},
             {"steam64_id": None, "name": "placeholder"},
             {"steam64_id": A, "name": "A", "initial_team_number": team, "total_kills": kills, "total_deaths": deaths,
              "total_assists": assists, "total_damage": damage, "total_hs_kills": hs, "rounds_count": own + other, "rounds_won": own,
@@ -67,6 +66,9 @@ class Leetify:
         if req.url.path.endswith("/api/games/list-by-ids"):
             body = json.loads(req.content)
             return httpx.Response(200, json=[self.game_details[i] for i in body["gameIds"] if i in self.game_details])
+        if req.method == "GET" and "/api/games/" in req.url.path:
+            mid = req.url.path.rsplit("/", 1)[-1]
+            return httpx.Response(200, json=self.game_details[mid]) if mid in self.game_details else httpx.Response(404, json={})
         if req.headers.get("authorization") != f"Bearer {self.key}":
             return httpx.Response(401, json={"error": "A valid API key is required"})
         sid = req.url.params["steam64_id"]
@@ -158,7 +160,9 @@ def make(world, path=":memory:", **cfg):
 
     client = SteamClient("k", transport=httpx.MockTransport(world), sleep=nosleep)
     leetify = LeetifyClient(world.leetify.key, transport=httpx.MockTransport(world.leetify), sleep=nosleep)
-    return Collector(db.connect(path), client, replace(Settings(api_key="k"), **cfg), clock=lambda: world.now, leetify=leetify)
+    c = Collector(db.connect(path), client, replace(Settings(api_key="k"), **cfg), clock=lambda: world.now, leetify=leetify)
+    c.teammate_delay = 0
+    return c
 
 
 def go(c, world, seconds, step=60):
@@ -233,8 +237,11 @@ def test_leetify_matches_become_events(world):
                                  "ranks": {"leetify": 5.0}, "rating": {"aim": 60}, "stats": {"accuracy_head": 0.4, "recent_teammates": []}}
     world.leetify.games[A] = [leetify_match("m-old", T0 - 3 * DAY), leetify_match("m-old2", T0 - 4 * DAY, win=False)]
     def detail(rank: int) -> dict:
-        return {"dataSource": "matchmaking_competitive",
-                "playerStats": [{"steam64Id": A, "dataSourceRanks": {"rankValue": rank, "rankType": 12}}]}
+        return {"dataSource": "matchmaking_competitive", "playerStats": [
+            {"steam64Id": A, "initialTeamNumber": 2, "name": "A", "dataSourceRanks": {"rankValue": rank, "rankType": 12}},
+            {"steam64Id": "76561198000007777", "initialTeamNumber": 2, "name": "Mate"},
+            {"steam64Id": "76561198000009999", "initialTeamNumber": 3, "name": "other"},
+        ]}
     world.leetify.game_details = {"m-old": {**detail(9), "id": "m-old"}, "m-old2": {**detail(4), "id": "m-old2"}}
     go(c, world, 60)
     assert kinds(c) == []  # 首次同步的历史比赛标为 past，不算新动态
@@ -247,6 +254,7 @@ def test_leetify_matches_become_events(world):
     assert "recent_teammates" not in summary["stats"]
     mates = json.loads(c.con.execute("SELECT teammates FROM leetify_matches WHERE steamid = ? AND match_id = 'm-old'", (A,)).fetchone()[0])
     assert mates == [{"id": "76561198000007777", "name": "Mate"}]
+    assert json.loads(c.con.execute("SELECT teammates FROM leetify_matches WHERE steamid = ? AND match_id = 'm-old2'", (A,)).fetchone()[0]) == mates
     world.leetify.games[A].insert(0, leetify_match("m-new", T0 + 500, kills=25, deaths=10))
     go(c, world, 1000)
     assert c.con.execute("SELECT rank_type FROM leetify_matches WHERE steamid = ? AND match_id = 'm-new'", (A,)).fetchone()[0] == -1
