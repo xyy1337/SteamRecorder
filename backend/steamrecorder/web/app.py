@@ -385,12 +385,16 @@ def create_app(collector: Collector, auth: Auth, *, collect: bool = True, dist: 
     if dist.is_dir():
         app.mount("/assets", StaticFiles(directory=dist / "assets"))
 
+        root = dist.resolve()
+
         @app.get("/{path:path}")
         async def spa(path: str) -> Response:
             if path.startswith("api/"):
                 raise HTTPException(404)
-            icon = dist / "favicon.png"
-            return FileResponse(icon if path == "favicon.png" else dist / "index.html")
+            candidate = (dist / path).resolve()
+            if candidate.parent == root and candidate.is_file() and candidate.name != "index.html":
+                return FileResponse(candidate)
+            return FileResponse(dist / "index.html")
 
     return app
 

@@ -184,6 +184,20 @@ def test_data_endpoints(web, world, monkeypatch):  # noqa: F811
     assert web.get("/api/people").json() == []
 
 
+def test_static_root_files_and_spa_fallback(world, tmp_path):  # noqa: F811
+    c = make(world)
+    dist = tmp_path / "dist"
+    (dist / "assets").mkdir(parents=True)
+    (dist / "index.html").write_text("<html>app</html>")
+    (dist / "favicon.png").write_bytes(b"png")
+    (dist / "leetify-badge.png").write_bytes(b"badge")
+    web = TestClient(create_app(c, Auth(c.con, tmp_path), collect=False, dist=dist))
+    assert web.get("/favicon.png").content == b"png"
+    assert web.get("/leetify-badge.png").content == b"badge"
+    assert web.get("/index.html").text == "<html>app</html>"
+    assert web.get("/some/spa/route").text == "<html>app</html>"
+
+
 def test_login_limit_is_per_address(web):
     def attempt(ip, password="wrong"):
         return web.post("/api/login", json={"password": password}, headers={"x-steamrecorder": "1", "x-forwarded-for": ip}).status_code
