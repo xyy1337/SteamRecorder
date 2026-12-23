@@ -1,0 +1,40 @@
+# SteamRecorder
+
+[简体中文](README.md)
+
+Records what a Steam user and their friends play, when, for how long, and who they probably played with. Self-hosted, single user, viewed in the browser. The interface is available in English and Chinese.
+
+![Stats](docs/images/stats-en.png)
+
+- **Activity and timeline**: online status, games, CS2 match history (from Leetify), library and wishlist changes, profile look, achievements, badges, friends, groups, comments, screenshots, artwork, guides, reviews, profile and ban changes.
+- **Hidden play**: when someone appears offline but their playtime grows, SteamRecorder estimates when and how long they played, and marks it as an estimate.
+- **Played with**: based on shared lobby, server, and start/stop times, rated “Very likely”, “Likely” or “Weak”.
+- **Friend graph**: see which friends know each other, and add notes and tags to people.
+- **Stats**: daily playtime over 7, 30 or 90 days, most played games, comparison with friends.
+- **Other sites**: one-click links to CSRep, CSStats, Leetify, FACEIT Finder and more.
+
+Screenshots use made-up data.
+
+## Install
+
+You need a Linux machine with [Docker](https://docs.docker.com/engine/install/):
+
+```bash
+git clone <your-repo-url> steamrecorder && cd steamrecorder && ./install.sh
+```
+
+The script prints an address and a random password. After logging in, the page walks you through choosing a password, adding a [Steam API key](https://steamcommunity.com/dev/apikey) and a [Leetify API key](https://leetify.com/app/developer), and adding someone to track.
+
+The page is only reachable from the machine itself. For a remote server, run `ssh -L 8890:127.0.0.1:8890 user@server` on your computer and open http://127.0.0.1:8890.
+
+| Task | Command |
+|---|---|
+| Update (keeps data) | `git pull && ./install.sh` |
+| Reset the password | `docker compose exec steamrecorder steamrecorder reset-password` |
+| Logs | `docker compose logs --tail 50` |
+
+## Before you use it
+
+- Only public data is read. Private profiles stay private, and nothing from before installation can be recovered.
+- Follow the [Steam Web API terms](https://steamcommunity.com/dev/apiterms) and your local law. The terms restrict collecting other people's data, and Steam may revoke your key. Do not use this to harass or stalk anyone.
+- Not affiliated with Valve. Code is under the [MIT license](LICENSE); see [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

@@ -1,0 +1,101 @@
+<script setup>
+    import { computed, onMounted, ref } from 'vue';
+    import { Badge } from '@/components/ui/badge';
+    import { api } from '@/lib/api';
+    import { mapName, outcomeName, ratio, sourceName } from '@/lib/cs2';
+    import { ago, clock, day } from '@/lib/format';
+    import { t } from '@/lib/i18n';
+    import LoadState from './LoadState.vue';
+
+    const props = defineProps({ steamid: { type: String, required: true } });
+    const data = ref(null);
+    const error = ref('');
+
+    async function load() {
+        error.value = '';
+        try {
+            data.value = await api(`/profiles/${props.steamid}/cs2`);
+        } catch (err) {
+            error.value = err.message;
+        }
+    }
+    onMounted(load);
+
+    const profile = computed(() => data.value?.profile ?? null);
+    const matches = computed(() => data.value?.matches ?? []);
+    const summary = computed(() => {
+        const p = profile.value;
+        if (!p || p.not_found) return [];
+        const s = p.stats ?? {};
+        return [
+            [t('比赛场次'), p.total_matches != null ? Number(p.total_matches).toLocaleString() : '—'],
+            [t('胜率'), ratio(p.winrate)],
+            [t('爆头率'), ratio(s.accuracy_head)],
+            [t('反应时间'), s.reaction_time_ms != null ? `${Math.round(s.reaction_time_ms)} ms` : '—'],
+            [t('预瞄'), s.preaim != null ? Number(s.preaim).toFixed(1) : '—'],
+            [t('道具评分'), p.rating?.utility != null ? Math.round(p.rating.utility) : '—']
+        ];
+    });
+    const ranks = computed(() => {
+        const r = profile.value?.ranks ?? {};
+        return [
+            r.premier != null && `Premier ${Number(r.premier).toLocaleString()}`,
+            r.leetify != null && `Leetify ${Number(r.leetify).toFixed(1)}`,
+            r.faceit != null && `FACEIT ${r.faceit}${r.faceit_elo ? ` · ${Number(r.faceit_elo).toLocaleString()} ELO` : ''}`,
+            r.renown != null && `Renown ${Number(r.renown).toLocaleString()}`
+        ].filter(Boolean);
+    });
+    const ratingText = (v) => (v == null ? '—' : `${v >= 0 ? '+' : ''}${Number(v).toFixed(2)}`);
+    const badgeVariant = (o) => (o === 'win' ? 'secondary' : 'outline');
+</script>
+
+<template>
+    <LoadState v-if="!data" :error="error" @retry="load" />
+    <p v-else-if="!data.has_key" class="text-muted-foreground py-6">
+        {{ t('还没有填 Leetify API Key，填好之后才会读取 CS2 比赛记录。') }}
+        <RouterLink to="/settings" class="underline underline-offset-2">{{ t('去设置') }}</RouterLink>
+    </p>
+    <template v-else>
+        <p v-if="data.error" role="alert" class="text-warn my-3">{{ data.error }}</p>
+        <p v-if="profile?.not_found" class="text-muted-foreground py-6">{{ t('Leetify 上没有收录这个玩家，或者对方没有公开的 CS2 比赛记录。') }}</p>
+        <p v-else-if="!profile && !matches.length" class="text-muted-foreground py-6">{{ t('还没有读到 Leetify 数据，稍后会自动重试。') }}</p>
+        <template v-else>
+            <template v-if="profile">
+                <dl class="my-4 grid grid-cols-3 gap-x-4 gap-y-3 border-b pb-4 sm:grid-cols-6">
+                    <div v-for="[label, value] in summary" :key="label"><dt class="text-muted-foreground">{{ label }}</dt><dd class="text-xl font-semibold tabular-nums">{{ value }}</dd></div>
+                </dl>
+                <p v-if="ranks.length" class="mb-4 flex flex-wrap gap-2"><Badge v-for="r in ranks" :key="r" variant="outline">{{ r }}</Badge></p>
+                <p v-if="profile.privacy_mode === 'private'" class="text-muted-foreground mb-4">{{ t('对方在 Leetify 里设为私密，只能看到部分数据。') }}</p>
+            </template>
+            <h2 v-if="matches.length" class="mb-1 font-semibold">{{ t('比赛记录') }}</h2>
+            <table v-if="matches.length" class="w-full text-sm tabular-nums sm:text-base">
+                <thead class="text-muted-foreground text-left">
+                    <tr class="border-b">
+                        <th class="py-2 pr-2 font-medium">{{ t('时间') }}</th>
+                        <th class="pr-2 font-medium">{{ t('地图') }}</th>
+                        <th class="pr-2 font-medium">{{ t('比分') }}</th>
+                        <th class="pr-2 font-medium">{{ t('结果') }}</th>
+                        <th class="text-right font-medium">K/D/A</th>
+                        <th class="hidden text-right font-medium sm:table-cell">ADR</th>
+                        <th class="hidden text-right font-medium sm:table-cell">{{ t('爆头') }}</th>
+                        <th class="text-right font-medium">{{ t('评分') }}</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr v-for="m in matches" :key="m.id" class="border-b last:border-b-0">
+                        <td class="py-2 pr-2 whitespace-nowrap"><span class="block">{{ day(m.finished_at) }}</span><span class="text-muted-foreground block text-xs">{{ clock(m.finished_at) }}</span></td>
+                        <td class="pr-2"><span class="block">{{ mapName(m.map_name) }}</span><span class="text-muted-foreground block text-xs">{{ t(sourceName(m.data_source)) }}</span></td>
+                        <td class="pr-2 whitespace-nowrap">{{ m.score_for }} : {{ m.score_against }}</td>
+                        <td class="pr-2"><Badge :variant="badgeVariant(m.outcome)">{{ t(outcomeName(m.outcome)) }}</Badge></td>
+                        <td class="text-right whitespace-nowrap">{{ m.kills }}/{{ m.deaths }}/{{ m.assists }}</td>
+                        <td class="hidden text-right sm:table-cell">{{ m.adr != null ? Number(m.adr).toFixed(1) : '—' }}</td>
+                        <td class="hidden text-right sm:table-cell">{{ m.hs_kills ?? '—' }}</td>
+                        <td class="text-right">{{ ratingText(m.rating) }}</td>
+                    </tr>
+                </tbody>
+            </table>
+            <p v-else class="text-muted-foreground py-6">{{ t('还没有读到比赛记录。') }}</p>
+            <p class="text-muted-foreground mt-4">{{ t('比赛记录来自 Leetify，最多显示最近 100 场；新比赛会出现在动态里。') }}<template v-if="data.at"> {{ t('更新于 {time}', { time: ago(data.at) }) }}</template></p>
+        </template>
+    </template>
+</template>
