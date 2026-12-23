@@ -1,4 +1,5 @@
 <script setup>
+    import { ExternalLink } from '@lucide/vue';
     import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
     import { Button } from '@/components/ui/button';
     import { Skeleton } from '@/components/ui/skeleton';
@@ -120,6 +121,9 @@
                             <GameIcon v-else :appid="m.appid" :icon="m.icon" :name="m.name" />
                         </template>
                     </span>
+                    <a v-if="e.kind === 'cs2' && e.data.match_id" :href="`https://leetify.com/app/match-details/${e.data.match_id}`" target="_blank" rel="noreferrer" :title="t('在 Leetify 查看这场比赛')" :aria-label="t('在 Leetify 查看这场比赛')" class="text-muted-foreground hover:text-foreground mt-1.5 shrink-0">
+                        <ExternalLink class="size-4" aria-hidden="true" />
+                    </a>
                 </li>
             </ol>
         </section>
