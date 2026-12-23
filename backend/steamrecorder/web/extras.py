@@ -33,10 +33,12 @@ async def maintain(collector: Collector) -> None:
         now = time.time()
         if now - float(maintenance.get_setting(con, "last_backup", "0")) >= 86400 - 1800:
             try:
-                await asyncio.to_thread(maintenance.backup, cfg.db_path)
+                dest = await asyncio.to_thread(maintenance.backup, cfg.db_path)
                 maintenance.set_setting(con, "last_backup", str(now))
                 maintenance.set_setting(con, "backup_error", "")
-                maintenance.prune(con, now, int(maintenance.get_setting(con, "retention_days", "365")))
+                days = int(maintenance.get_setting(con, "retention_days", "365"))
+                maintenance.prune(con, now, days)
+                log.info("每日备份完成：%s（明细保留 %s）", dest, "永久" if days <= 0 else f"{days} 天")
             except Exception as exc:
                 maintenance.set_setting(con, "backup_error", type(exc).__name__)
                 log.exception("备份失败")

@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 
 import httpx
 import pytest
-from steamrecorder import db
+from steamrecorder import db, maintenance
 from steamrecorder.collector.engine import Collector
 from steamrecorder.config import DAY, Settings
 from steamrecorder.steam.api import InvalidKey, PrivateData, RateLimited, SteamClient, SteamError
@@ -520,3 +520,19 @@ def test_day_with_200_friends_stays_in_budget(world):
     print(json.dumps(usage), size)
     assert sum(usage.values()) < 20_000
     assert c.con.execute("SELECT COUNT(*) FROM presence_spans").fetchone()[0] == 201
+
+
+def test_prune_keeps_leetify_and_no_duplicate_cs2_events(world):
+    c = make(world)
+    c.add_target(A)
+    world.player(A)
+    world.leetify.profiles[A] = {"name": "A", "ranks": {}, "rating": {}, "stats": {}}
+    world.leetify.games[A] = [leetify_match("m-old", T0 - 200 * DAY)]
+    go(c, world, 60)
+    count_events = lambda: c.con.execute("SELECT COUNT(*) FROM events WHERE kind = 'cs2'").fetchone()[0]
+    assert count_events() == 1 and c.con.execute("SELECT COUNT(*) FROM leetify_matches").fetchone()[0] == 1
+    maintenance.prune(c.con, world.now, 90)
+    # 明细保留期不会删掉 Leetify 比赛行，下次同步也不会把它们当成新比赛重复写动态
+    assert c.con.execute("SELECT COUNT(*) FROM leetify_matches").fetchone()[0] == 1
+    go(c, world, 1000)
+    assert count_events() == 1 and c.con.execute("SELECT COUNT(*) FROM leetify_matches").fetchone()[0] == 1

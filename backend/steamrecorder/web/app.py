@@ -81,6 +81,11 @@ def create_app(collector: Collector, auth: Auth, *, collect: bool = True, dist: 
         resp.headers["X-Content-Type-Options"] = "nosniff"
         if path.startswith("/api/"):
             resp.headers["Cache-Control"] = "no-store"
+        elif path.startswith("/assets/"):
+            resp.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        else:
+            # HTML 和根目录下的 favicon 等每次协商缓存，避免部署后拿到旧页面或旧图标
+            resp.headers["Cache-Control"] = "no-cache"
         return resp
 
     # ---- 登录 ----
@@ -473,10 +478,12 @@ def create_app(collector: Collector, auth: Auth, *, collect: bool = True, dist: 
 def serve(host: str, port: int) -> None:
     import uvicorn
 
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
     logging.getLogger("httpx").setLevel(logging.WARNING)
     cfg = config.load()
     con = db.connect(cfg.db_path)
     with db.exclusive(cfg.data_dir):
         collector = Collector(con, SteamClient(cfg.api_key), cfg, community=CommunityClient())
         app = create_app(collector, Auth(con, cfg.data_dir))
-        uvicorn.run(app, host=host, port=port, log_level="warning", access_log=False, server_header=False)
+        log.info("SteamRecorder 启动：http://%s:%s", host, port)
+        uvicorn.run(app, host=host, port=port, log_level="info", access_log=False, server_header=False)

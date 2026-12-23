@@ -63,6 +63,6 @@ def prune(con: sqlite3.Connection, now: float, days: int) -> None:
         con.execute(
             """DELETE FROM playtime_log WHERE at < ?1 AND at < (SELECT MAX(at) FROM playtime_log x
                  WHERE x.steamid = playtime_log.steamid AND x.appid = playtime_log.appid AND x.at < ?1)""", (old,))
-        con.execute("DELETE FROM leetify_matches WHERE finished_at < ?", (old,))
+        # leetify_matches 与 Leetify 最近 100 场对应且 cs2 past 事件永不清：删了会在下次同步重新插入并重复写动态
         con.execute("DELETE FROM library_checks WHERE at < ?", (old,))
         con.execute("DELETE FROM api_usage WHERE day < date(?, 'unixepoch')", (now - 30 * DAY,))

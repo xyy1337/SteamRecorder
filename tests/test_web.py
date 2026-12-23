@@ -191,11 +191,16 @@ def test_static_root_files_and_spa_fallback(world, tmp_path):  # noqa: F811
     (dist / "index.html").write_text("<html>app</html>")
     (dist / "favicon.png").write_bytes(b"png")
     (dist / "leetify-badge.png").write_bytes(b"badge")
+    (dist / "assets" / "app-abc.js").write_text("x")
     web = TestClient(create_app(c, Auth(c.con, tmp_path), collect=False, dist=dist))
     assert web.get("/favicon.png").content == b"png"
     assert web.get("/leetify-badge.png").content == b"badge"
     assert web.get("/index.html").text == "<html>app</html>"
     assert web.get("/some/spa/route").text == "<html>app</html>"
+    assert web.get("/").headers["cache-control"] == "no-cache"
+    assert web.get("/favicon.png").headers["cache-control"] == "no-cache"
+    assert web.get("/assets/app-abc.js").headers["cache-control"] == "public, max-age=31536000, immutable"
+    assert web.get("/api/me").headers["cache-control"] == "no-store"
 
 
 def test_login_limit_is_per_address(web):
