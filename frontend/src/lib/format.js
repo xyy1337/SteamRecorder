@@ -55,7 +55,7 @@ export function statusText(p, now) {
     if (p.status === 'unknown') return t('未知');
     if (p.status === 'game') return `${p.game} · ${duration(Math.max(1, now - p.since))}`;
     if (p.status === 'online') return t(STATES[p.state] ?? '在线');
-    return p.last_active ? t('离线，{time}活跃', { time: ago(p.last_active, now) }) : t('离线');
+    return p.last_active ? t('离线，最后活跃 {time}', { time: ago(p.last_active, now) }) : t('离线');
 }
 export const statusColor = (p) => ({ game: 'text-game', online: 'text-online' })[p.status] ?? 'text-muted-foreground';
 export const TIERS = { very_likely: '很可能', likely: '可能', clue: '线索' };

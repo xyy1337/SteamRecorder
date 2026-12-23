@@ -53,7 +53,7 @@ def register(app: FastAPI, collector: Collector, profile_or_404: Callable[[str],
         try:
             zone = ZoneInfo(tz)
         except (ZoneInfoNotFoundError, ValueError):
-            raise HTTPException(400, "不认识这个时区") from None
+            raise HTTPException(400, "无法识别这个时区") from None
         now = time.time()
         return {**play_stats(con, steamid, now, days, zone), "ranking": ranking(con, steamid, now - days * 86400)}
 

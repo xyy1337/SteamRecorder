@@ -61,7 +61,7 @@
     </p>
     <template v-else>
         <p v-if="data.error" role="alert" class="text-warn my-3">{{ data.error }}</p>
-        <p v-if="profile?.not_found" class="text-muted-foreground py-6">{{ t('Leetify 上没有收录这个玩家，或者对方没有公开的 CS2 比赛记录。') }}</p>
+        <p v-if="profile?.not_found" class="text-muted-foreground py-6">{{ t('Leetify 上没有这个玩家的数据，或者对方没有公开的 CS2 比赛记录。') }}</p>
         <p v-else-if="!profile && !matches.length" class="text-muted-foreground py-6">{{ t('还没有读到 Leetify 数据，稍后会自动重试。') }}</p>
         <template v-else>
             <template v-if="profile">
@@ -69,7 +69,7 @@
                     <div v-for="[label, value] in summary" :key="label"><dt class="text-muted-foreground">{{ label }}</dt><dd class="text-xl font-semibold tabular-nums">{{ value }}</dd></div>
                 </dl>
                 <p v-if="ranks.length" class="mb-4 flex flex-wrap gap-2"><Badge v-for="r in ranks" :key="r" variant="outline">{{ r }}</Badge></p>
-                <p v-if="profile.privacy_mode === 'private'" class="text-muted-foreground mb-4">{{ t('对方在 Leetify 里设为私密，只能看到部分数据。') }}</p>
+                <p v-if="profile.privacy_mode === 'private'" class="text-muted-foreground mb-4">{{ t('对方把 Leetify 资料设为私密，只能看到部分数据。') }}</p>
             </template>
             <div v-if="matches.length" class="mb-2 flex items-center justify-between gap-3">
                 <h2 class="font-semibold">{{ t('比赛记录') }}</h2>

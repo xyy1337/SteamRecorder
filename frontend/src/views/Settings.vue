@@ -23,7 +23,7 @@
     const removing = ref('');
     const JOBS = { leetify: 'CS2 比赛记录', wishlist: '愿望单', look: '主页装扮',
         library: '游戏时长', friends: '好友列表', bans: '封禁', achievements: '成就', badges: '等级徽章', groups: '群组',
-        details: '个人简介', comments: '评论', screenshots: '截图', reviews: '评测', group_names: '群组名称', aliases: '曾用名', artworks: '作品', guides: '指南'
+        details: '个人简介', comments: '主页留言', screenshots: '截图', reviews: '评测', group_names: '群组名称', aliases: '曾用名', artworks: '作品', guides: '指南'
     };
 
     async function run(fn, ok) {
@@ -62,9 +62,9 @@
             <ul class="mt-3 divide-y">
                 <li v-for="p in store.targets" :key="p.steamid" class="flex flex-wrap items-center gap-3 py-2.5">
                     <Person :person="p" />
-                    <span class="min-w-0 flex-1 truncate font-medium">{{ p.name }}<span v-if="p.steamid === store.target?.steamid" class="text-muted-foreground ml-2 font-normal">{{ t('当前') }}</span></span>
+                    <span class="min-w-0 flex-1 truncate font-medium">{{ p.name }}<span v-if="p.steamid === store.target?.steamid" class="text-muted-foreground ml-2 font-normal">{{ t('当前目标') }}</span></span>
                     <template v-if="removing === p.steamid">
-                        <span class="text-muted-foreground">{{ t('会删除此人和不再相关好友的全部记录') }}</span>
+                        <span class="text-muted-foreground">{{ t('会删除此人以及不再相关好友的全部记录') }}</span>
                         <Button variant="destructive" size="sm" @click="remove(p.steamid)">{{ t('确认移除') }}</Button>
                         <Button variant="ghost" size="sm" @click="removing = ''">{{ t('取消') }}</Button>
                     </template>
@@ -98,7 +98,7 @@
             </dl>
             <details class="mt-4"><summary class="cursor-pointer">{{ t('各项内容的更新时间') }}</summary>
             <table class="mt-2 w-full">
-                <thead class="text-muted-foreground text-left"><tr class="border-b"><th class="py-2 font-medium">{{ t('项目') }}</th><th class="font-medium">{{ t('账号数') }}</th><th class="font-medium">{{ t('下次更新') }}</th><th class="font-medium">{{ t('等待重试') }}</th></tr></thead>
+                <thead class="text-muted-foreground text-left"><tr class="border-b"><th class="py-2 font-medium">{{ t('采集项') }}</th><th class="font-medium">{{ t('账号数') }}</th><th class="font-medium">{{ t('下次更新') }}</th><th class="font-medium">{{ t('等待重试') }}</th></tr></thead>
                 <tbody>
                     <tr v-for="j in store.status.jobs" :key="j.kind" class="border-b last:border-b-0">
                         <td class="py-2">{{ t(JOBS[j.kind] ?? j.kind) }}</td><td>{{ j.total }}</td>

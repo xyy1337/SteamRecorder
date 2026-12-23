@@ -121,7 +121,7 @@
                                :style="s.type === 'game' || s.type === 'hidden' ? { backgroundColor: color(s) } : {}" />
                         </button>
                     </div>
-                    <span class="hidden text-right sm:block" :title="row.hidden ? t('其中隐身推断约 {d}', { d: duration(row.hidden) }) : undefined">
+                    <span class="hidden text-right sm:block" :title="row.hidden ? t('其中隐身游玩约 {d}（推断）', { d: duration(row.hidden) }) : undefined">
                         {{ row.game >= 60 ? duration(row.game) : row.unknown > 600 ? t('没记录到') : t('没玩') }}
                     </span>
                 </template>

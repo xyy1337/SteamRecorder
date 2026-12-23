@@ -302,7 +302,7 @@ def create_app(collector: Collector, auth: Auth, *, collect: bool = True, dist: 
         if collector.cfg.key_from_env:
             raise HTTPException(409, "Key 写在 .env 里，请到那里修改")
         if not re.fullmatch(r"[0-9A-Fa-f]{32}", key):
-            raise HTTPException(400, "Steam API Key 应该是 32 位的数字和字母")
+            raise HTTPException(400, "Steam API Key 应该是 32 位字母和数字")
         probe = SteamClient(key, transport=collector.client.transport)
         try:
             await probe.summaries([PROBE_ID])

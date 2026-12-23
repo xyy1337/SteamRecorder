@@ -22,7 +22,7 @@
 <template>
     <div class="flex h-full min-h-0 flex-col">
         <div class="p-3"><Input v-model="search" type="search" :placeholder="t('搜索好友或游戏')" :aria-label="t('搜索好友或游戏')"  /></div>
-        <h2 v-if="store.target" class="truncate px-4 font-semibold">{{ store.reading ? t('读取中…') : t('{name} 和好友', { name: store.target.name }) }}</h2>
+        <h2 v-if="store.target" class="truncate px-4 font-semibold">{{ store.reading ? t('读取中…') : t('{name} 和好友们', { name: store.target.name }) }}</h2>
         <div class="min-h-0 flex-1 overflow-y-auto px-2 pb-4">
             <p v-if="store.loaded && !groups.length" class="text-muted-foreground px-2 py-6">{{ search ? t('没有匹配的人') : t('还没有好友数据') }}</p>
             <section v-for="g in groups" :key="g.key">

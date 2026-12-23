@@ -30,7 +30,7 @@
 <template>
     <form @submit.prevent="save">
         <p class="mb-3">
-            <a href="https://steamcommunity.com/dev/apikey" target="_blank" rel="noreferrer" class="underline underline-offset-2">{{ t('打开 Steam 的 Key 申请页') }}</a><br />{{ t('登录你自己的账号，域名填 localhost 就行，然后把得到的 32 位 Key 粘贴到这里。') }}
+            <a href="https://steamcommunity.com/dev/apikey" target="_blank" rel="noreferrer" class="underline underline-offset-2">{{ t('打开 Steam 的 API Key 申请页') }}</a><br />{{ t('登录你自己的账号，域名填 localhost 就行，然后把得到的 32 位 Key 粘贴到这里。') }}
         </p>
         <div class="flex gap-2">
             <Input v-model="key" type="password" autocomplete="off" required :placeholder="t('32 位 Key')"  aria-label="Steam API Key" />

@@ -30,7 +30,7 @@
 <template>
     <form @submit.prevent="save">
         <p class="mb-3">
-            <a href="https://leetify.com/app/developer" target="_blank" rel="noreferrer" class="underline underline-offset-2">{{ t('打开 Leetify 的 Key 申请页') }}</a><br />{{ t('登录 Leetify 账号，登记一个应用，把得到的 API Key 粘贴到这里。CS2 比赛记录来自 Leetify。') }}
+            <a href="https://leetify.com/app/developer" target="_blank" rel="noreferrer" class="underline underline-offset-2">{{ t('打开 Leetify 的 API Key 申请页') }}</a><br />{{ t('登录 Leetify 账号，创建一个应用，把得到的 API Key 粘贴到这里。CS2 比赛记录来自 Leetify。') }}
         </p>
         <div class="flex gap-2">
             <Input v-model="key" type="password" autocomplete="off" required placeholder="Leetify API Key" aria-label="Leetify API Key" />

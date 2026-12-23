@@ -76,7 +76,7 @@ class LeetifyClient:
             if code in (401, 403):
                 raise LeetifyKeyInvalid("Leetify API Key 不对或已失效")
             if code == 404:
-                raise LeetifyPlayerNotFound("Leetify 上没有收录这个玩家")
+                raise LeetifyPlayerNotFound("Leetify 上没有这个玩家的数据")
             if code == 429:
                 try:
                     retry_after = max(1.0, float(resp.headers.get("Retry-After", "")))

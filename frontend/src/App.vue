@@ -22,7 +22,7 @@
         if (!s) return '';
         if (s.error) return t('采集出错：{e}', { e: s.error });
         if (s.paused_until) return t('Steam 限制了请求，采集暂停中，稍后自动恢复');
-        if (s.last_poll && s.now - s.last_poll > 300) return t('采集停了，最后一次是{time}', { time: ago(s.last_poll) });
+        if (s.last_poll && s.now - s.last_poll > 300) return t('采集停了，最后一次采样是 {time}', { time: ago(s.last_poll) });
         if (s.calls >= s.soft_limit) return t('今天的 Steam 请求快用完了，好友更新已放慢');
         return '';
     });
