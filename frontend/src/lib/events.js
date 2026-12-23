@@ -67,8 +67,8 @@ export function describe(e) {
                 t('推断约 {d}，大概在 {a}–{b}', { d: duration(d.end - d.start), a: clock(d.start), b: clock(d.end) }));
         case 'cs2': {
             const map = mapName(d.map);
-            const title = { win: t('CS2 赢了 {map}', { map }), loss: t('CS2 输了 {map}', { map }), tie: t('CS2 {map} 打平', { map }) }[d.outcome] ?? t('CS2 比赛 {map}', { map });
-            return item(Crosshair, title, cs2Text(d));
+            const result = { win: 'win', loss: 'lose', tie: 'tie' }[d.outcome] ?? d.outcome;
+            return item(Crosshair, result ? `${map}(${result})` : map, cs2Text(d));
         }
         case 'game_added': return item(PackagePlus, t('游戏库多了 {game}', { game }));
         case 'game_removed': return item(PackageMinus, t('游戏库少了 {game}', { game }), t('可能是退款、移除或设为私密'));
