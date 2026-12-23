@@ -371,7 +371,7 @@ class Collector:
         self._sync_items(steamid, "game", Page([Item(str(a), None, {"appid": a}) for a in appids], lost <= max(5, len(old) // 5)))
 
     async def _leetify(self, profile: sqlite3.Row) -> None:
-        """Leetify 的比赛历史：首次只作基线，之后出现的新比赛写进动态。"""
+        """Leetify 的比赛历史：首次同步的历史比赛标为 past 写进动态，之后的新比赛正常记录。"""
         steamid = profile["steamid"]
         try:
             matches = await self.leetify.matches(steamid)
@@ -406,11 +406,10 @@ class Collector:
                          score_against, kills, deaths, assists, hs_kills, damage, adr, kd, rating, mvps, rounds_won, rounds_lost,
                          seen_at, notified) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                     (steamid, *row, now, 1 if old_match else 0))
-                if old_match:
-                    continue
                 self._event(steamid, "cs2", when=row[1], match=True, match_id=match_id, map=row[3], outcome=row[4],
                             score_for=row[5], score_against=row[6], kills=row[7], deaths=row[8], assists=row[9],
-                            hs_kills=row[10], damage=row[11], adr=row[12], rating=row[14], mvps=row[15], data_source=row[2])
+                            hs_kills=row[10], damage=row[11], adr=row[12], rating=row[14], mvps=row[15], data_source=row[2],
+                            **({"past": True} if old_match else {}))
             self.con.execute("UPDATE profiles SET leetify = ?, leetify_at = ? WHERE steamid = ?",
                              (json.dumps(leetify_summary(summary), ensure_ascii=False), now, steamid))
 

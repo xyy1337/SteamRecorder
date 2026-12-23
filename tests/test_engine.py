@@ -222,24 +222,27 @@ def test_leetify_matches_become_events(world):
                                  "ranks": {"leetify": 5.0}, "rating": {"aim": 60}, "stats": {"accuracy_head": 0.4, "recent_teammates": []}}
     world.leetify.games[A] = [leetify_match("m-old", T0 - 3 * DAY), leetify_match("m-old2", T0 - 4 * DAY, win=False)]
     go(c, world, 60)
-    assert kinds(c) == []  # 首次只作基线
+    assert kinds(c) == []  # 首次同步的历史比赛标为 past，不算新动态
     rows = c.con.execute("SELECT match_id, notified FROM leetify_matches WHERE steamid = ? ORDER BY match_id", (A,)).fetchall()
     assert [tuple(r) for r in rows] == [("m-old", 1), ("m-old2", 1)]
+    history = [json.loads(r[0]) for r in c.con.execute("SELECT data FROM events WHERE kind = 'cs2' ORDER BY at")]
+    assert [(e["match_id"], e.get("past")) for e in history] == [("m-old2", True), ("m-old", True)]
     summary = json.loads(c.con.execute("SELECT leetify FROM profiles WHERE steamid = ?", (A,)).fetchone()[0])
     assert summary["ranks"] == {"leetify": 5.0} and "recent_teammates" not in summary["stats"]
     world.leetify.games[A].insert(0, leetify_match("m-new", T0 + 500, kills=25, deaths=10))
     go(c, world, 1000)
-    data = [json.loads(r[0]) for r in c.con.execute("SELECT data FROM events WHERE kind = 'cs2' ORDER BY id")]
+    data = [json.loads(r[0]) for r in c.con.execute("SELECT data FROM events WHERE kind = 'cs2' AND json_extract(data, '$.past') IS NULL")]
     assert len(data) == 1
     d = data[0]
     assert (d["match_id"], d["map"], d["outcome"], d["score_for"], d["score_against"]) == ("m-new", "de_dust2", "win", 13, 9)
     assert (d["kills"], d["deaths"], d["assists"], d["hs_kills"], d["damage"], d["adr"], d["rating"], d["mvps"]) == (25, 10, 4, 8, 2200, 80.0, 1.1, 3)
     assert c.con.execute("SELECT notified FROM leetify_matches WHERE steamid = ? AND match_id = 'm-new'", (A,)).fetchone()[0] == 0
-    assert json.loads(c.con.execute("SELECT data FROM events WHERE kind = 'cs2'").fetchone()[0])["match"] is True
+    assert d["match"] is True and "past" not in d
     world.leetify.games[A].insert(0, leetify_match("m-lose", T0 + 2000, win=False, map_name="de_nuke", source="faceit"))
     go(c, world, 1000)
-    events = [json.loads(r[0]) for r in c.con.execute("SELECT data FROM events WHERE kind = 'cs2' ORDER BY id")]
-    assert [(e["match_id"], e["outcome"], e["map"]) for e in events] == [("m-new", "win", "de_dust2"), ("m-lose", "loss", "de_nuke")]
+    fresh = [json.loads(r[0]) for r in c.con.execute(
+        "SELECT data FROM events WHERE kind = 'cs2' AND json_extract(data, '$.past') IS NULL ORDER BY id")]
+    assert [(e["match_id"], e["outcome"], e["map"]) for e in fresh] == [("m-new", "win", "de_dust2"), ("m-lose", "loss", "de_nuke")]
     assert c.con.execute("SELECT COUNT(*) FROM leetify_matches WHERE steamid = ?", (A,)).fetchone()[0] == 4
 
 
