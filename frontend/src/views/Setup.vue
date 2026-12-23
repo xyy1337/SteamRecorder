@@ -29,7 +29,7 @@
         </div>
         <div class="relative">
             <div class="mb-8 flex items-center gap-4">
-                <img :src="base + 'favicon.png'" alt="" class="shadow-primary/25 size-12 rounded-2xl shadow-lg ring-1 ring-white/10" />
+                <img :src="base + 'icon-160.png'" alt="" class="shadow-primary/25 size-12 rounded-2xl shadow-lg ring-1 ring-white/10" />
                 <div>
                     <h1 class="text-2xl font-bold tracking-tight">{{ t('开始使用 SteamRecorder') }}</h1>
                 </div>

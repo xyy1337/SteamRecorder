@@ -48,7 +48,7 @@
     <div v-else class="flex min-h-dvh">
         <nav :aria-label="t('主导航')" class="bg-sidebar/90 fixed inset-x-0 bottom-0 z-30 flex border-t border-sidebar-border pb-[env(safe-area-inset-bottom)] backdrop-blur-xl md:sticky md:top-0 md:h-dvh md:w-60 md:shrink-0 md:flex-col md:gap-1 md:border-t-0 md:border-r md:px-3 md:py-4">
             <span class="hidden items-center gap-2.5 px-2 pt-1 pb-5 md:flex">
-                <img :src="base + 'favicon.png'" alt="" class="size-9 rounded-xl shadow-lg shadow-primary/25 ring-1 ring-white/10" />
+                <img :src="base + 'icon-160.png'" alt="" class="size-9 rounded-xl shadow-lg shadow-primary/25 ring-1 ring-white/10" />
                 <span class="text-[1.05rem] font-bold tracking-tight">SteamRecorder</span>
             </span>
             <TargetSwitcher class="mb-3 hidden md:block" />
@@ -60,9 +60,6 @@
                 exact-active-class="text-primary! font-semibold md:bg-primary/10">
                 <component :is="icon" class="size-5" aria-hidden="true" />{{ t(text) }}
             </RouterLink>
-            <div class="text-muted-foreground/70 mt-auto hidden px-3 pt-4 text-xs md:block">
-                <span class="block">SteamRecorder</span>
-            </div>
         </nav>
         <main class="min-w-0 flex-1 px-4 pt-4 pb-24 md:px-8 md:pt-6 md:pb-10">
             <div class="mx-auto max-w-5xl">
