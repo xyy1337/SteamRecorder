@@ -440,6 +440,29 @@ class Collector:
                 stored["ranks"] = ranks
             self.con.execute("UPDATE profiles SET leetify = ?, leetify_at = ? WHERE steamid = ?",
                              (json.dumps(stored, ensure_ascii=False), now, steamid))
+        await self._backfill_ranks(steamid)
+
+    async def _backfill_ranks(self, steamid: str) -> None:
+        """给还没有段位的比赛补上段位（Leetify 网页的公开接口，每场一次请求）。"""
+        rows = self.con.execute(
+            "SELECT match_id FROM leetify_matches WHERE steamid = ? AND rank IS NULL ORDER BY finished_at DESC LIMIT 100", (steamid,)
+        ).fetchall()
+        if not rows:
+            return
+        sem = asyncio.Semaphore(4)
+
+        async def fetch(mid: str) -> tuple[str, dict[str, Any] | None]:
+            async with sem:
+                return mid, await self.leetify.game_rank(steamid, mid)
+
+        results = await asyncio.gather(*(fetch(r["match_id"]) for r in rows))
+        with transaction(self.con):
+            if not self._exists(steamid):
+                return
+            for mid, info in results:
+                if info and info.get("rank") is not None:
+                    self.con.execute("UPDATE leetify_matches SET rank = ?, rank_type = ? WHERE steamid = ? AND match_id = ?",
+                                     (info["rank"], info.get("rank_type"), steamid, mid))
 
     async def _wishlist(self, profile: sqlite3.Row) -> None:
         steamid = profile["steamid"]

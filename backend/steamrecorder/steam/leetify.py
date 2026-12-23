@@ -146,3 +146,24 @@ class LeetifyClient:
             return []
         games = data.get("games") if isinstance(data, dict) else None
         return games if isinstance(games, list) else []
+
+    async def game_rank(self, steamid: str, match_id: str) -> dict[str, Any] | None:
+        """Leetify 网页公开接口：某场比赛里这个玩家的段位（不需要 Key）。"""
+        try:
+            resp = await self._public.get(f"{PUBLIC}/api/games/{match_id}")
+            if resp.status_code != 200:
+                return None
+            data = resp.json()
+        except (httpx.TransportError, ValueError):
+            return None
+        if not isinstance(data, dict):
+            return None
+        if data.get("dataSource") == "perfect_world_arena":
+            for p in data.get("perfectWorldGameStats") or []:
+                if isinstance(p, dict) and p.get("steam64Id") == steamid:
+                    return {"rank": p.get("score"), "rank_type": None}
+            return None
+        for p in data.get("matchmakingGameStats") or []:
+            if isinstance(p, dict) and p.get("steam64Id") == steamid and (p.get("rank") is not None or p.get("rankType") is not None):
+                return {"rank": p.get("rank"), "rank_type": p.get("rankType")}
+        return None
