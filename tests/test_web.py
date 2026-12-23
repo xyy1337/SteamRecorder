@@ -205,3 +205,23 @@ def test_login_limit_is_per_address(web):
     assert [attempt("1.1.1.1") for _ in range(9)] == [400] * 8 + [429]
     assert attempt("9.9.9.9, 1.1.1.1", pw) == 429  # 伪造前面的地址没用
     assert attempt("2.2.2.2", pw) == 200  # 别人输错不影响自己
+
+
+def test_cs2_teammates(web, world):  # noqa: F811
+    c = web.collector
+    B = sid(1)
+    c.add_target(A)
+    world.player(A)
+    go(c, world, 100)
+    login(web)
+    now = world.now
+    mates = [{"id": B, "name": "Buddy"}, {"id": "76561198000000009", "name": "Random"}]
+    for i, (outcome, own, other) in enumerate([("win", 13, 9), ("loss", 9, 13)]):
+        c.con.execute("""INSERT INTO leetify_matches (steamid, match_id, finished_at, data_source, map_name, outcome, score_for,
+            score_against, kills, deaths, assists, hs_kills, damage, adr, kd, rating, mvps, rounds_won, rounds_lost, teammates, seen_at, notified)
+            VALUES (?, ?, ?, 'matchmaking_premier', 'de_dust2', ?, ?, ?, 20, 15, 4, 8, 2200, 80.0, 1.3, 1.1, 3, ?, ?, ?, ?, 0)""",
+            (A, f"tm{i}", now - 600 + i, outcome, own, other, own, other, json.dumps(mates), now))
+    rows = web.get(f"/api/profiles/{A}/cs2-teammates").json()
+    assert rows[0]["steamid"] == B and rows[0]["name"] == "Buddy"
+    assert (rows[0]["matches"], rows[0]["wins"], rows[0]["losses"], rows[0]["winrate"]) == (2, 1, 1, 0.5)
+    assert rows[0]["seconds"] > 0 and rows[0]["tracked"] is False

@@ -260,6 +260,45 @@ def create_app(collector: Collector, auth: Auth, *, collect: bool = True, dist: 
         return {"profile": raw or None, "matches": matches, "at": p["leetify_at"], "has_key": collector.leetify.has_key,
                 "error": collector.leetify_error}
 
+    @app.get("/api/profiles/{steamid}/cs2-teammates")
+    async def cs2_teammates(steamid: str) -> list[dict[str, Any]]:
+        """Leetify 比赛记录里的同队队友统计（最近 100 场）。"""
+        profile_or_404(steamid)
+        rows = con.execute(
+            "SELECT finished_at, outcome, rounds_won, rounds_lost, teammates FROM leetify_matches "
+            "WHERE steamid = ? AND teammates IS NOT NULL ORDER BY finished_at DESC LIMIT 100", (steamid,)).fetchall()
+        out: dict[str, dict[str, Any]] = {}
+        for r in rows:
+            try:
+                mates = json.loads(r["teammates"])
+            except (TypeError, ValueError):
+                continue
+            if not isinstance(mates, list):
+                continue
+            seconds = max(600, ((r["rounds_won"] or 0) + (r["rounds_lost"] or 0)) * 105 + 240)
+            for m in mates:
+                if not isinstance(m, dict) or not m.get("id"):
+                    continue
+                sid = str(m["id"])
+                item = out.setdefault(sid, {"steamid": sid, "name": m.get("name") or sid, "matches": 0, "wins": 0, "losses": 0,
+                                            "ties": 0, "seconds": 0, "last": None, "avatar": None, "tracked": False})
+                item["matches"] += 1
+                if m.get("name"):
+                    item["name"] = m["name"]
+                if r["outcome"] in ("win", "loss", "tie"):
+                    item[{"win": "wins", "loss": "losses", "tie": "ties"}[r["outcome"]]] += 1
+                item["seconds"] += seconds
+                item["last"] = max(item["last"] or 0, r["finished_at"])
+        for sid, item in out.items():
+            tracked = con.execute("SELECT name, avatar FROM profiles WHERE steamid = ?", (sid,)).fetchone()
+            if tracked:
+                item["tracked"] = True
+                item["avatar"] = tracked["avatar"]
+                if tracked["name"]:
+                    item["name"] = tracked["name"]
+            item["winrate"] = round(item["wins"] / item["matches"], 4) if item["matches"] else 0
+        return sorted(out.values(), key=lambda x: (-x["matches"], -(x["last"] or 0)))
+
     @app.get("/api/profiles/{steamid}/items")
     async def items(steamid: str) -> list[dict[str, Any]]:
         profile_or_404(steamid)

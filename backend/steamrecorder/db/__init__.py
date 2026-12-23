@@ -179,6 +179,10 @@ MIGRATIONS = [
     ALTER TABLE leetify_matches ADD COLUMN rank INTEGER;
     ALTER TABLE leetify_matches ADD COLUMN rank_type INTEGER;
     """,
+    """
+    -- 每场比赛的同队队友（Leetify /v3/profile/matches 里的 stats）
+    ALTER TABLE leetify_matches ADD COLUMN teammates TEXT;
+    """,
 ]
 
 

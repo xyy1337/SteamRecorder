@@ -16,9 +16,9 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from ..models import PresenceRow
-from .hidden import HIDDEN_CLIENT, merge
+from .hidden import merge
 
-MIN_OVERLAP = 20 * 60
+MIN_OVERLAP = 12 * 60
 JOIN = 10 * 60  # spans of one pair this close together form one session
 
 
@@ -35,7 +35,7 @@ class Span:
 
     @property
     def confirmed(self) -> bool:
-        return self.basis in ("lobby", "server")
+        return self.basis in ("lobby", "server", "leetify")
 
 
 @dataclass
@@ -94,12 +94,15 @@ def lobby_spans(sightings: Sequence[dict[str, Any]], a: str, b: str) -> list[Spa
     spans: list[Span] = []
     for x in mine:
         for y in theirs:
+            gx, gy = x.get("game"), y.get("game")
+            if gx and gy and gx != gy:
+                continue
             for basis in ("lobby", "server"):
                 if x[basis] and x[basis] == y[basis]:
                     start, end = max(x["start"], y["start"]), min(x["end"], y["end"])
                     # one poll in common still counts: both were seen there at that moment
                     if end >= start:
-                        spans.append(Span(start, max(end, start + 1), x["game"] or y["game"], basis))
+                        spans.append(Span(start, max(end, start + 1), gx or gy, basis))
                     break
     return spans
 
@@ -107,7 +110,7 @@ def lobby_spans(sightings: Sequence[dict[str, Any]], a: str, b: str) -> list[Spa
 def _game_intervals(rows: Iterable[PresenceRow]) -> dict[str, list[tuple[float, float]]]:
     out: dict[str, list[tuple[float, float]]] = defaultdict(list)
     for r in rows:
-        if r.state != 0 and r.game_id and r.client != HIDDEN_CLIENT:
+        if r.state != 0 and r.game_id:
             out[str(r.game_id)].append((r.started_at, r.ended_at))
     return {k: merge(v, gap=180) for k, v in out.items()}
 
@@ -163,11 +166,9 @@ def partners(
     """
     out = []
     for other, name in others.items():
-        if other == steamid:
+        if other == steamid or not are_friends(friends, steamid, other):
             continue
-        spans = lobby_spans(sightings, steamid, other)
-        if are_friends(friends, steamid, other):
-            spans += same_game_spans(rows.get(steamid, ()), rows.get(other, ()))
+        spans = lobby_spans(sightings, steamid, other) + same_game_spans(rows.get(steamid, ()), rows.get(other, ()))
         spans = combine(spans)
         if spans:
             out.append(Partner(other, name, spans))

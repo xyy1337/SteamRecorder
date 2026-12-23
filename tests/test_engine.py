@@ -34,6 +34,7 @@ def leetify_match(mid: str, finished: float, *, map_name: str = "de_dust2", win:
         "team_scores": [{"team_number": 1, "score": other}, {"team_number": team, "score": own}],
         "stats": [
             {"steam64_id": "76561198000009999", "name": "other", "initial_team_number": 1, "total_kills": 5, "total_deaths": 5},
+            {"steam64_id": "76561198000007777", "name": "Mate", "initial_team_number": team, "total_kills": 10, "total_deaths": 10},
             {"steam64_id": None, "name": "placeholder"},
             {"steam64_id": A, "name": "A", "initial_team_number": team, "total_kills": kills, "total_deaths": deaths,
              "total_assists": assists, "total_damage": damage, "total_hs_kills": hs, "rounds_count": own + other, "rounds_won": own,
@@ -244,6 +245,8 @@ def test_leetify_matches_become_events(world):
     summary = json.loads(c.con.execute("SELECT leetify FROM profiles WHERE steamid = ?", (A,)).fetchone()[0])
     assert summary["ranks"] == {"leetify": 5.0, "perfect_world": 2262, "faceit": 7, "faceit_elo": 1459}
     assert "recent_teammates" not in summary["stats"]
+    mates = json.loads(c.con.execute("SELECT teammates FROM leetify_matches WHERE steamid = ? AND match_id = 'm-old'", (A,)).fetchone()[0])
+    assert mates == [{"id": "76561198000007777", "name": "Mate"}]
     world.leetify.games[A].insert(0, leetify_match("m-new", T0 + 500, kills=25, deaths=10))
     go(c, world, 1000)
     assert c.con.execute("SELECT rank_type FROM leetify_matches WHERE steamid = ? AND match_id = 'm-new'", (A,)).fetchone()[0] == -1

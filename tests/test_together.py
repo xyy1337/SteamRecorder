@@ -36,8 +36,22 @@ def test_same_game_counts_only_between_friends():
 
 
 def test_short_overlap_and_other_games_are_ignored():
-    assert same_game_spans([game_row(A, 20, 21)], [game_row(B, 20.75, 22)]) == []  # 15 minutes
+    assert same_game_spans([game_row(A, 20, 21)], [game_row(B, 20 + 50 / 60, 22)]) == []  # 10 minutes
+    short = same_game_spans([game_row(A, 20, 21)], [game_row(B, 20.75, 22)])  # 15 minutes
+    assert len(short) == 1 and abs(short[0].seconds - 15 * 60) < 1
     assert same_game_spans([game_row(A, 20, 22)], [game_row(B, 20, 22, game="570")]) == []
+
+
+def test_lobby_and_server_require_same_game():
+    a = {**sighting(A, None, 20, 21, server="S1"), "game": "Counter-Strike 2"}
+    b = {**sighting(B, None, 20, 21, server="S1"), "game": "Other Game"}
+    assert lobby_spans([a, b], A, B) == []
+
+
+def test_lobby_only_counts_between_friends():
+    s = [sighting(A, "L", 20, 21), sighting(B, "L", 20, 21)]
+    assert partners(A, {B: "Bob"}, {}, s, friends={}) == []
+    assert partners(A, {B: "Bob"}, {}, s, friends={A: {B}})[0].basis == "confirmed"
 
 
 def test_lobby_sighting_upgrades_a_likely_session():
