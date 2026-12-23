@@ -183,6 +183,15 @@ MIGRATIONS = [
     -- 每场比赛的同队队友（Leetify /v3/profile/matches 里的 stats）
     ALTER TABLE leetify_matches ADD COLUMN teammates TEXT;
     """,
+    """
+    -- Steam 头像/昵称缓存（CS 队友页用）
+    CREATE TABLE IF NOT EXISTS steam_cache (
+        steamid TEXT PRIMARY KEY,
+        name TEXT,
+        avatar TEXT,
+        updated_at REAL NOT NULL
+    );
+    """,
 ]
 
 

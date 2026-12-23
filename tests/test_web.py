@@ -209,19 +209,29 @@ def test_login_limit_is_per_address(web):
 
 def test_cs2_teammates(web, world):  # noqa: F811
     c = web.collector
-    B = sid(1)
+    B, C = sid(1), sid(2)
     c.add_target(A)
     world.player(A)
+    world.player(B, personaname="Buddy", avatarfull="https://avatars.example/b.jpg")
+    world.player(C, personaname="Solo", avatarfull="https://avatars.example/c.jpg")
     go(c, world, 100)
     login(web)
     now = world.now
-    mates = [{"id": B, "name": "Buddy"}, {"id": "76561198000000009", "name": "Random"}]
-    for i, (outcome, own, other) in enumerate([("win", 13, 9), ("loss", 9, 13)]):
+    mates2 = [{"id": B, "name": "  PWA Buddy"}, {"id": "76561198000000009", "name": "Random"}]
+    specs = [
+        ("tm0", "perfect_world_arena", "win", 13, 9, mates2, now - 900),
+        ("tm1", "matchmaking_competitive", "loss", 9, 13, mates2, now - 600),
+        ("tm2", "matchmaking", "win", 13, 5, [{"id": C, "name": "Solo"}], now - 300),
+    ]
+    for mid, source, outcome, own, other, mates, ts in specs:
         c.con.execute("""INSERT INTO leetify_matches (steamid, match_id, finished_at, data_source, map_name, outcome, score_for,
             score_against, kills, deaths, assists, hs_kills, damage, adr, kd, rating, mvps, rounds_won, rounds_lost, teammates, seen_at, notified)
-            VALUES (?, ?, ?, 'matchmaking_premier', 'de_dust2', ?, ?, ?, 20, 15, 4, 8, 2200, 80.0, 1.3, 1.1, 3, ?, ?, ?, ?, 0)""",
-            (A, f"tm{i}", now - 600 + i, outcome, own, other, own, other, json.dumps(mates), now))
+            VALUES (?, ?, ?, ?, 'de_dust2', ?, ?, ?, 20, 15, 4, 8, 2200, 80.0, 1.3, 1.1, 3, ?, ?, ?, ?, 0)""",
+            (A, mid, ts, source, outcome, own, other, own, other, json.dumps(mates), now))
     rows = web.get(f"/api/profiles/{A}/cs2-teammates").json()
-    assert rows[0]["steamid"] == B and rows[0]["name"] == "Buddy"
-    assert (rows[0]["matches"], rows[0]["wins"], rows[0]["losses"], rows[0]["winrate"]) == (2, 1, 1, 0.5)
-    assert rows[0]["seconds"] > 0 and rows[0]["tracked"] is False
+    assert [r["steamid"] for r in rows] == [B, "76561198000000009"]  # 只同队 1 场的 C 被过滤
+    b = rows[0]
+    assert (b["name"], b["avatar"], b["matches"], b["wins"], b["losses"], b["winrate"]) == (
+        "Buddy", "https://avatars.example/b.jpg", 2, 1, 1, 0.5)
+    assert b["third_party"] == ["perfect_world_arena"] and b["platform_names"] == {"perfect_world_arena": "PWA Buddy"}
+    assert b["tracked"] is False

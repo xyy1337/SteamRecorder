@@ -189,5 +189,5 @@ class LeetifyClient:
                 continue
             if p.get("initialTeamNumber") != team:
                 continue
-            out.append({"id": str(p["steam64Id"]), "name": p.get("name") or ""})
+            out.append({"id": str(p["steam64Id"]), "name": (p.get("name") or "").strip()})
         return out

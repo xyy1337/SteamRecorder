@@ -262,11 +262,12 @@ def create_app(collector: Collector, auth: Auth, *, collect: bool = True, dist: 
 
     @app.get("/api/profiles/{steamid}/cs2-teammates")
     async def cs2_teammates(steamid: str) -> list[dict[str, Any]]:
-        """Leetify 比赛记录里的同队队友统计（最近 100 场）。"""
+        """Leetify 比赛记录里的同队队友统计（最近 100 场，只保留同队 2 场及以上）。"""
         profile_or_404(steamid)
         rows = con.execute(
-            "SELECT finished_at, outcome, rounds_won, rounds_lost, teammates FROM leetify_matches "
+            "SELECT finished_at, outcome, rounds_won, rounds_lost, data_source, teammates FROM leetify_matches "
             "WHERE steamid = ? AND teammates IS NOT NULL ORDER BY finished_at DESC LIMIT 100", (steamid,)).fetchall()
+        valve = {"matchmaking", "matchmaking_competitive", "matchmaking_premier", "matchmaking_wingman"}
         out: dict[str, dict[str, Any]] = {}
         for r in rows:
             try:
@@ -275,29 +276,60 @@ def create_app(collector: Collector, auth: Auth, *, collect: bool = True, dist: 
                 continue
             if not isinstance(mates, list):
                 continue
+            source = r["data_source"] or ""
             seconds = max(600, ((r["rounds_won"] or 0) + (r["rounds_lost"] or 0)) * 105 + 240)
             for m in mates:
                 if not isinstance(m, dict) or not m.get("id"):
                     continue
                 sid = str(m["id"])
-                item = out.setdefault(sid, {"steamid": sid, "name": m.get("name") or sid, "matches": 0, "wins": 0, "losses": 0,
-                                            "ties": 0, "seconds": 0, "last": None, "avatar": None, "tracked": False})
+                name = (m.get("name") or "").strip()
+                item = out.setdefault(sid, {"steamid": sid, "name": name or sid, "matches": 0, "wins": 0, "losses": 0,
+                                            "ties": 0, "seconds": 0, "last": None, "avatar": None, "tracked": False,
+                                            "sources": {}, "platform_names": {}})
                 item["matches"] += 1
-                if m.get("name"):
-                    item["name"] = m["name"]
+                if name:
+                    item["name"] = name
                 if r["outcome"] in ("win", "loss", "tie"):
                     item[{"win": "wins", "loss": "losses", "tie": "ties"}[r["outcome"]]] += 1
                 item["seconds"] += seconds
                 item["last"] = max(item["last"] or 0, r["finished_at"])
-        for sid, item in out.items():
-            tracked = con.execute("SELECT name, avatar FROM profiles WHERE steamid = ?", (sid,)).fetchone()
-            if tracked:
-                item["tracked"] = True
-                item["avatar"] = tracked["avatar"]
-                if tracked["name"]:
-                    item["name"] = tracked["name"]
-            item["winrate"] = round(item["wins"] / item["matches"], 4) if item["matches"] else 0
-        return sorted(out.values(), key=lambda x: (-x["matches"], -(x["last"] or 0)))
+                item["sources"][source] = item["sources"].get(source, 0) + 1
+                if source not in valve and name:
+                    item["platform_names"][source] = name
+        result = [x for x in out.values() if x["matches"] >= 2]
+        if result:
+            ids = [x["steamid"] for x in result]
+            cached = {r["steamid"]: r for r in con.execute("SELECT * FROM steam_cache")}
+            now = time.time()
+            need = [sid for sid in ids if sid not in cached or now - (cached[sid]["updated_at"] or 0) > 7 * 86400]
+            if need:
+                try:
+                    players = await collector.client.summaries(need)
+                    with con:
+                        for sid, p in players.items():
+                            con.execute(
+                                "INSERT INTO steam_cache (steamid, name, avatar, updated_at) VALUES (?, ?, ?, ?) "
+                                "ON CONFLICT(steamid) DO UPDATE SET name = excluded.name, avatar = excluded.avatar, "
+                                "updated_at = excluded.updated_at",
+                                (sid, p.get("personaname"), p.get("avatarfull"), now))
+                    cached = {r["steamid"]: r for r in con.execute("SELECT * FROM steam_cache")}
+                except SteamError:
+                    pass
+            for item in result:
+                sid = item["steamid"]
+                p = cached.get(sid)
+                if p:
+                    item["avatar"] = p["avatar"]
+                    if p["name"]:
+                        item["name"] = p["name"]
+                tracked = con.execute("SELECT name, avatar FROM profiles WHERE steamid = ?", (sid,)).fetchone()
+                if tracked:
+                    item["tracked"] = True
+                    if not item["avatar"]:
+                        item["avatar"] = tracked["avatar"]
+                item["winrate"] = round(item["wins"] / item["matches"], 4) if item["matches"] else 0
+                item["third_party"] = [s for s in item["sources"] if s and s not in valve]
+        return sorted(result, key=lambda x: (-x["matches"], -(x["last"] or 0)))
 
     @app.get("/api/profiles/{steamid}/items")
     async def items(steamid: str) -> list[dict[str, Any]]:

@@ -1,7 +1,9 @@
 <script setup>
     import { ExternalLink } from '@lucide/vue';
     import { onMounted, ref } from 'vue';
+    import { Badge } from '@/components/ui/badge';
     import { api } from '@/lib/api';
+    import { sourceName } from '@/lib/cs2';
     import { day, duration } from '@/lib/format';
     import { t } from '@/lib/i18n';
     import LoadState from './LoadState.vue';
@@ -29,7 +31,7 @@
         <div class="bg-card/60 overflow-hidden rounded-2xl border border-border">
             <div class="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
                 <h2 class="text-base font-semibold">{{ t('CS 队友') }}</h2>
-                <span class="text-muted-foreground text-xs">{{ t('来自 Leetify 最近 100 场比赛') }}</span>
+                <span class="text-muted-foreground text-xs">{{ t('来自 Leetify 最近 100 场比赛（同队 2 场及以上）') }}</span>
             </div>
             <div class="overflow-x-auto">
                 <table class="w-full text-sm [&_td]:px-3 [&_td:first-child]:pl-4 [&_td:last-child]:pr-4 [&_th]:px-3 [&_th:first-child]:pl-4 [&_th:last-child]:pr-4">
@@ -46,12 +48,19 @@
                     <tbody>
                         <tr v-for="p in rows" :key="p.steamid" class="border-b border-border/70 last:border-b-0">
                             <td class="py-2.5">
-                                <RouterLink v-if="p.tracked" :to="`/u/${p.steamid}`" class="flex items-center gap-2.5 font-medium hover:underline">
-                                    <Person :person="{ name: p.name, avatar: p.avatar }" size="size-8" :dot="false" />{{ p.name }}
-                                </RouterLink>
-                                <span v-else class="flex items-center gap-2.5">
-                                    <Person :person="{ name: p.name, avatar: p.avatar }" size="size-8" :dot="false" /><span class="font-medium">{{ p.name }}</span>
-                                </span>
+                                <div class="flex items-start gap-2.5">
+                                    <Person :person="{ name: p.name, avatar: p.avatar }" size="size-8" :dot="false" />
+                                    <div class="min-w-0">
+                                        <RouterLink v-if="p.tracked" :to="`/u/${p.steamid}`" class="font-medium hover:underline">{{ p.name }}</RouterLink>
+                                        <span v-else class="font-medium">{{ p.name }}</span>
+                                        <div v-if="p.third_party?.length" class="text-muted-foreground mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs">
+                                            <template v-for="src in p.third_party" :key="src">
+                                                <Badge variant="outline" class="px-1.5 py-0 text-[10px]">{{ t(sourceName(src)) }}</Badge>
+                                                <span class="break-all">{{ p.platform_names?.[src] || p.name }}<span class="opacity-70"> · Steam {{ p.steamid }}</span></span>
+                                            </template>
+                                        </div>
+                                    </div>
+                                </div>
                             </td>
                             <td class="text-right tabular-nums">{{ p.matches }}</td>
                             <td class="text-right tabular-nums">{{ Math.round(p.winrate * 100) }}%</td>
@@ -67,6 +76,6 @@
                 </table>
             </div>
         </div>
-        <p class="text-muted-foreground mt-4 text-xs">{{ t('根据 Leetify 比赛记录里的同队玩家统计（最多最近 100 场），时长按回合数估算。') }}</p>
+        <p class="text-muted-foreground mt-4 text-xs">{{ t('根据 Leetify 比赛记录里的同队玩家统计（最多最近 100 场，只显示同队 2 场及以上），时长按回合数估算，头像来自 Steam。') }}</p>
     </template>
 </template>
