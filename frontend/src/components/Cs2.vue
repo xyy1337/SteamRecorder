@@ -4,7 +4,7 @@
     import { Badge } from '@/components/ui/badge';
     import LeetifyBadge from './LeetifyBadge.vue';
     import { api } from '@/lib/api';
-    import { mapName, outcomeName, rankInfo, ratio, sourceName } from '@/lib/cs2';
+    import { mapName, outcomeName, premierTier, rankInfo, ratio, sourceName } from '@/lib/cs2';
     import { ago, clock, day } from '@/lib/format';
     import { t } from '@/lib/i18n';
     import LoadState from './LoadState.vue';
@@ -44,13 +44,16 @@
     });
     const ranks = computed(() => {
         const r = profile.value?.ranks ?? {};
-        return [
-            r.premier != null && `Premier ${Number(r.premier).toLocaleString()}`,
-            r.leetify != null && `${t('Leetify 评分')} ${Number(r.leetify).toFixed(1)}`,
-            r.perfect_world != null && `${t('完美平台')} ${Number(r.perfect_world).toLocaleString()}`,
-            r.faceit != null && `FACEIT ${r.faceit}${r.faceit_elo ? ` · ${Number(r.faceit_elo).toLocaleString()} ELO` : ''}`,
-            r.renown != null && `Renown ${Number(r.renown).toLocaleString()}`
-        ].filter(Boolean);
+        const out = [];
+        if (r.premier != null) {
+            const tier = premierTier(r.premier);
+            out.push({ key: 'premier', text: `Premier ${Number(r.premier).toLocaleString()}`, style: { background: tier.bg, color: tier.fg, borderColor: tier.accent } });
+        }
+        if (r.leetify != null) out.push({ key: 'leetify', text: `${t('Leetify 评分')} ${Number(r.leetify).toFixed(1)}` });
+        if (r.perfect_world != null) out.push({ key: 'perfect_world', text: `${t('完美平台')} ${Number(r.perfect_world).toLocaleString()}` });
+        if (r.faceit != null) out.push({ key: 'faceit', text: `FACEIT ${r.faceit}${r.faceit_elo ? ` · ${Number(r.faceit_elo).toLocaleString()} ELO` : ''}` });
+        if (r.renown != null) out.push({ key: 'renown', text: `Renown ${Number(r.renown).toLocaleString()}` });
+        return out;
     });
     const ratingText = (v) => (v == null ? '—' : `${v >= 0 ? '+' : ''}${Number(v).toFixed(2)}`);
     const badgeVariant = (o) => (o === 'win' ? 'secondary' : 'outline');
@@ -71,7 +74,7 @@
                 <dl class="my-4 grid grid-cols-3 gap-x-4 gap-y-3 border-b pb-4 sm:grid-cols-4 lg:grid-cols-7">
                     <div v-for="[label, value] in summary" :key="label"><dt class="text-muted-foreground">{{ label }}</dt><dd class="text-xl font-semibold tabular-nums">{{ value }}</dd></div>
                 </dl>
-                <p v-if="ranks.length" class="mb-4 flex flex-wrap gap-2"><Badge v-for="r in ranks" :key="r" variant="outline">{{ r }}</Badge></p>
+                <p v-if="ranks.length" class="mb-4 flex flex-wrap gap-2"><Badge v-for="r in ranks" :key="r.key" variant="outline" :style="r.style">{{ r.text }}</Badge></p>
                 <p v-if="profile.privacy_mode === 'private'" class="text-muted-foreground mb-4">{{ t('对方把 Leetify 资料设为私密，只能看到部分数据。') }}</p>
             </template>
             <div v-if="matches.length" class="mb-2 flex items-center justify-between gap-3">
@@ -102,7 +105,11 @@
                         <td class="pr-2 text-center">
                             <template v-if="m.rankInfo">
                                 <img v-if="m.rankInfo.src" :src="m.rankInfo.src" :alt="m.rankInfo.title" :title="m.rankInfo.title" loading="lazy" class="inline-block h-6 w-auto max-w-12 align-middle" />
-                                <span v-else :title="m.rankInfo.title" class="inline-block rounded px-1.5 py-0.5 align-middle text-xs font-bold text-white" style="background: linear-gradient(135deg, #a855f7, #7c3aed)">{{ m.rankInfo.text }}</span>
+                                <span v-else :title="m.rankInfo.title" class="relative inline-flex skew-x-[-12deg] items-center overflow-hidden rounded-sm px-2 py-0.5 align-middle text-xs font-bold tabular-nums" :style="{ background: m.rankInfo.bg, color: m.rankInfo.fg }">
+                                    <span class="absolute inset-y-0 left-0 w-1" :style="{ background: m.rankInfo.accent }" aria-hidden="true"></span>
+                                    <span class="absolute inset-y-0 left-1.5 w-0.5" :style="{ background: m.rankInfo.accent }" aria-hidden="true"></span>
+                                    <span class="relative pl-3">{{ m.rankInfo.text }}</span>
+                                </span>
                             </template>
                             <span v-else class="text-muted-foreground">—</span>
                         </td>

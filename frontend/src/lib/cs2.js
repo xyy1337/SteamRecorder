@@ -24,6 +24,18 @@ export const outcomeName = (id) => OUTCOMES[id] ?? id ?? '';
 export const ratio = (v, digits = 1) => (v == null ? '—' : `${(Math.abs(v) <= 1 ? v * 100 : v).toFixed(digits)}%`);
 
 const RANK_ICON = 'https://leetify.com/assets/images/rank-icons';
+
+/** CS2 优先模式（Premier）官方分段颜色。 */
+export function premierTier(rank) {
+    const r = Number(rank);
+    if (r >= 30000) return { bg: '#4c3900', accent: '#ffd800', fg: '#ffd800' };
+    if (r >= 25000) return { bg: '#560b0c', accent: '#ec4a49', fg: '#ffffff' };
+    if (r >= 20000) return { bg: '#59005d', accent: '#e314f1', fg: '#ffffff' };
+    if (r >= 15000) return { bg: '#402156', accent: '#be6bfe', fg: '#ffffff' };
+    if (r >= 10000) return { bg: '#212a5a', accent: '#687dea', fg: '#ffffff' };
+    if (r >= 5000) return { bg: '#2d4355', accent: '#89bce7', fg: '#ffffff' };
+    return { bg: '#3a424b', accent: '#b9c8d8', fg: '#ffffff' };
+}
 const PWA_GRADES = [[1000, 'D'], [1150, 'C'], [1300, 'C+'], [1450, 'C++'], [1600, 'B'], [1750, 'B+'], [1900, 'B++'], [2050, 'A'], [2200, 'A+'], [2400, 'A++']];
 
 /** 完美平台的 ELO 换算成段位字母和图标名（规则同 Leetify）。 */
@@ -52,6 +64,9 @@ export function rankInfo(m) {
     if (source === 'faceit') return { src: `${RANK_ICON}/faceit${rank}.svg`, title: `FACEIT ${rank}` };
     if (source === 'matchmaking_wingman') return { src: `${RANK_ICON}/matchmaking_wingman${rank}.png`, title: `Wingman ${rank}` };
     if (source === 'matchmaking_competitive') return { src: `${RANK_ICON}/matchmaking${rank}.png`, title: `${t('竞技模式')} ${rank}` };
-    if (source === 'matchmaking' || source === 'matchmaking_premier') return { text: rank.toLocaleString(), title: `Premier ${rank.toLocaleString()}` };
+    if (source === 'matchmaking' || source === 'matchmaking_premier') {
+        const tier = premierTier(rank);
+        return { text: rank.toLocaleString(), title: `Premier ${rank.toLocaleString()}`, ...tier };
+    }
     return null;
 }
