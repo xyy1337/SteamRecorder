@@ -37,6 +37,7 @@
             [t('爆头率'), ratio(s.accuracy_head)],
             [t('反应时间'), s.reaction_time_ms != null ? `${Math.round(s.reaction_time_ms)} ms` : '—'],
             [t('预瞄'), s.preaim != null ? Number(s.preaim).toFixed(1) : '—'],
+            [t('瞄准评分'), p.rating?.aim != null ? Math.round(p.rating.aim) : '—'],
             [t('道具评分'), p.rating?.utility != null ? Math.round(p.rating.utility) : '—']
         ];
     });
@@ -44,7 +45,8 @@
         const r = profile.value?.ranks ?? {};
         return [
             r.premier != null && `Premier ${Number(r.premier).toLocaleString()}`,
-            r.leetify != null && `Leetify ${Number(r.leetify).toFixed(1)}`,
+            r.leetify != null && `${t('Leetify 评分')} ${Number(r.leetify).toFixed(1)}`,
+            r.perfect_world != null && `${t('完美平台')} ${Number(r.perfect_world).toLocaleString()}`,
             r.faceit != null && `FACEIT ${r.faceit}${r.faceit_elo ? ` · ${Number(r.faceit_elo).toLocaleString()} ELO` : ''}`,
             r.renown != null && `Renown ${Number(r.renown).toLocaleString()}`
         ].filter(Boolean);
@@ -65,7 +67,7 @@
         <p v-else-if="!profile && !matches.length" class="text-muted-foreground py-6">{{ t('还没有读到 Leetify 数据，稍后会自动重试。') }}</p>
         <template v-else>
             <template v-if="profile">
-                <dl class="my-4 grid grid-cols-3 gap-x-4 gap-y-3 border-b pb-4 sm:grid-cols-6">
+                <dl class="my-4 grid grid-cols-3 gap-x-4 gap-y-3 border-b pb-4 sm:grid-cols-4 lg:grid-cols-7">
                     <div v-for="[label, value] in summary" :key="label"><dt class="text-muted-foreground">{{ label }}</dt><dd class="text-xl font-semibold tabular-nums">{{ value }}</dd></div>
                 </dl>
                 <p v-if="ranks.length" class="mb-4 flex flex-wrap gap-2"><Badge v-for="r in ranks" :key="r" variant="outline">{{ r }}</Badge></p>

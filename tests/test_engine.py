@@ -49,6 +49,10 @@ class Leetify:
         self.key = "k"
         self.profiles: dict[str, dict] = {}
         self.games: dict[str, list[dict]] = {}
+        self.sidebar = {"ranks": [{"mapName": None, "dataSource": "perfect_world_arena", "latest": 2262},
+                                  {"mapName": None, "dataSource": "faceit", "latest": 7},
+                                  {"mapName": "de_dust2", "dataSource": "matchmaking_competitive", "latest": 8}],
+                        "platforms": {"faceit": {"latestElo": 1459}}}
         self.fail = None
         self.requests = 0
 
@@ -56,6 +60,8 @@ class Leetify:
         self.requests += 1
         if self.fail:
             return self.fail() if callable(self.fail) else self.fail
+        if req.url.path.endswith("/sidebar-games"):
+            return httpx.Response(200, json=self.sidebar)
         if req.headers.get("authorization") != f"Bearer {self.key}":
             return httpx.Response(401, json={"error": "A valid API key is required"})
         sid = req.url.params["steam64_id"]
@@ -228,7 +234,8 @@ def test_leetify_matches_become_events(world):
     history = [json.loads(r[0]) for r in c.con.execute("SELECT data FROM events WHERE kind = 'cs2' ORDER BY at")]
     assert [(e["match_id"], e.get("past")) for e in history] == [("m-old2", True), ("m-old", True)]
     summary = json.loads(c.con.execute("SELECT leetify FROM profiles WHERE steamid = ?", (A,)).fetchone()[0])
-    assert summary["ranks"] == {"leetify": 5.0} and "recent_teammates" not in summary["stats"]
+    assert summary["ranks"] == {"leetify": 5.0, "perfect_world": 2262, "faceit": 7, "faceit_elo": 1459}
+    assert "recent_teammates" not in summary["stats"]
     world.leetify.games[A].insert(0, leetify_match("m-new", T0 + 500, kills=25, deaths=10))
     go(c, world, 1000)
     data = [json.loads(r[0]) for r in c.con.execute("SELECT data FROM events WHERE kind = 'cs2' AND json_extract(data, '$.past') IS NULL")]

@@ -14,6 +14,7 @@ import httpx
 
 log = logging.getLogger(__name__)
 BASE = "https://api-public.cs-prod.leetify.com"
+PUBLIC = "https://api.cs-prod.leetify.com"  # 网页用的公开接口（不需要 Key）
 PROBE_ID = "76561197960287930"  # Steam 文档里的示例账号，只用来验证 Key
 
 
@@ -42,6 +43,10 @@ class LeetifyClient:
             base_url=BASE, timeout=15, transport=transport,
             headers={"User-Agent": "steamrecorder", "Accept": "application/json"},
         )
+        self._public = httpx.AsyncClient(
+            timeout=15, transport=transport,
+            headers={"User-Agent": "steamrecorder", "Accept": "application/json"},
+        )
         self.transport = transport
         self._retries, self._sleep = retries, sleep
         self.set_key(api_key)
@@ -55,6 +60,7 @@ class LeetifyClient:
 
     async def close(self) -> None:
         await self._http.aclose()
+        await self._public.aclose()
 
     async def _get(self, path: str, params: dict[str, str], *, key: str | None = None) -> Any:
         headers = {"Authorization": f"Bearer {key}"} if key is not None else None
@@ -101,3 +107,30 @@ class LeetifyClient:
         """最近（最多约 100 场）比赛，每场带全部玩家的数据。"""
         data = await self._get("/v3/profile/matches", {"steam64_id": steamid})
         return data if isinstance(data, list) else []
+
+    async def sidebar_ranks(self, steamid: str) -> dict[str, Any]:
+        """Leetify 网页用的公开接口：完美平台段位、FACEIT ELO 等（/v3/profile 里没有）。
+
+        拿不到就返回空字典，不影响主流程。
+        """
+        try:
+            resp = await self._public.get(f"{PUBLIC}/api/profile/{steamid}/sidebar-games")
+            if resp.status_code != 200:
+                return {}
+            data = resp.json()
+        except (httpx.TransportError, ValueError):
+            return {}
+        if not isinstance(data, dict):
+            return {}
+        out: dict[str, Any] = {}
+        for row in data.get("ranks") or []:
+            if not isinstance(row, dict) or row.get("mapName") or row.get("latest") is None:
+                continue
+            if row.get("dataSource") == "perfect_world_arena":
+                out["perfect_world"] = row["latest"]
+            elif row.get("dataSource") == "faceit":
+                out["faceit"] = row["latest"]
+        elo = ((data.get("platforms") or {}).get("faceit") or {}).get("latestElo")
+        if elo is not None:
+            out["faceit_elo"] = elo
+        return out

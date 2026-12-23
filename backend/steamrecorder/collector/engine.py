@@ -376,6 +376,7 @@ class Collector:
         try:
             matches = await self.leetify.matches(steamid)
             summary = await self.leetify.profile(steamid)
+            extra = await self.leetify.sidebar_ranks(steamid)
         except LeetifyPlayerNotFound:
             with transaction(self.con):
                 if self._exists(steamid):
@@ -410,8 +411,15 @@ class Collector:
                             score_for=row[5], score_against=row[6], kills=row[7], deaths=row[8], assists=row[9],
                             hs_kills=row[10], damage=row[11], adr=row[12], rating=row[14], mvps=row[15], data_source=row[2],
                             **({"past": True} if old_match else {}))
+            stored = leetify_summary(summary)
+            if extra:
+                ranks = dict(stored.get("ranks") or {})
+                for key in ("perfect_world", "faceit", "faceit_elo"):
+                    if extra.get(key) is not None:
+                        ranks[key] = extra[key]
+                stored["ranks"] = ranks
             self.con.execute("UPDATE profiles SET leetify = ?, leetify_at = ? WHERE steamid = ?",
-                             (json.dumps(leetify_summary(summary), ensure_ascii=False), now, steamid))
+                             (json.dumps(stored, ensure_ascii=False), now, steamid))
 
     async def _wishlist(self, profile: sqlite3.Row) -> None:
         steamid = profile["steamid"]
