@@ -11,15 +11,14 @@ Two kinds of evidence, kept apart because they are not equally strong:
 from __future__ import annotations
 
 from collections import defaultdict
-from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass, field
+from collections.abc import Iterable, Sequence
+from dataclasses import dataclass
 from typing import Any
 
 from ..models import PresenceRow
 from .hidden import merge
 
 MIN_OVERLAP = 12 * 60
-JOIN = 10 * 60  # spans of one pair this close together form one session
 
 
 @dataclass
@@ -28,6 +27,7 @@ class Span:
     end: float
     game: str | None
     basis: str  # lobby | server | game
+    game_id: str | None = None
 
     @property
     def seconds(self) -> float:
@@ -38,53 +38,10 @@ class Span:
         return self.basis in ("lobby", "server")
 
 
-@dataclass
-class Partner:
-    steamid: str
-    name: str
-    spans: list[Span] = field(default_factory=list)
-
-    @property
-    def seconds(self) -> float:
-        return sum(s.seconds for s in self.spans)
-
-    @property
-    def confirmed_seconds(self) -> float:
-        return sum(s.seconds for s in self.spans if s.confirmed)
-
-    @property
-    def sessions(self) -> int:
-        return len(self.spans)
-
-    @property
-    def last(self) -> float | None:
-        return max((s.end for s in self.spans), default=None)
-
-    @property
-    def games(self) -> list[tuple[str, float]]:
-        totals: dict[str, float] = defaultdict(float)
-        for s in self.spans:
-            totals[s.game or "?"] += s.seconds
-        return sorted(totals.items(), key=lambda kv: kv[1], reverse=True)
-
-    @property
-    def basis(self) -> str:
-        return "confirmed" if any(s.confirmed for s in self.spans) else "likely"
-
-    def to_dict(self) -> dict[str, Any]:
-        return {
-            "steamid": self.steamid,
-            "name": self.name,
-            "seconds": round(self.seconds),
-            "confirmed_seconds": round(self.confirmed_seconds),
-            "sessions": self.sessions,
-            "last": self.last,
-            "basis": self.basis,
-            "games": [{"name": n, "seconds": round(v)} for n, v in self.games[:5]],
-            "spans": [
-                {"start": s.start, "end": s.end, "game": s.game, "basis": s.basis} for s in self.spans[-200:]
-            ],
-        }
+def _same_game(a: Span, b: Span) -> bool:
+    if a.game_id and b.game_id:
+        return a.game_id == b.game_id
+    return a.game == b.game or not a.game or not b.game
 
 
 def lobby_spans(sightings: Sequence[dict[str, Any]], a: str, b: str) -> list[Span]:
@@ -95,19 +52,25 @@ def lobby_spans(sightings: Sequence[dict[str, Any]], a: str, b: str) -> list[Spa
     for x in mine:
         for y in theirs:
             gx, gy = x.get("game"), y.get("game")
-            if gx and gy and gx != gy:
+            gidx, gidy = x.get("game_id"), y.get("game_id")
+            if gidx is not None and gidy is not None:
+                if str(gidx) != str(gidy):
+                    continue
+            elif gx and gy and gx != gy:
                 continue
+            gid = str(gidx if gidx is not None else gidy) if (gidx is not None or gidy is not None) else None
             for basis in ("lobby", "server"):
                 if x[basis] and x[basis] == y[basis]:
                     start, end = max(x["start"], y["start"]), min(x["end"], y["end"])
                     # one poll in common still counts: both were seen there at that moment
                     if end >= start:
-                        spans.append(Span(start, max(end, start + 1), gx or gy, basis))
+                        spans.append(Span(start, max(end, start + 1), gx or gy, basis, gid))
                     break
     return spans
 
 
-def _game_intervals(rows: Iterable[PresenceRow]) -> dict[str, list[tuple[float, float]]]:
+def game_intervals(rows: Iterable[PresenceRow]) -> dict[str, list[tuple[float, float]]]:
+    """Each person's continuous sessions per appid (small sampling gaps merged)."""
     out: dict[str, list[tuple[float, float]]] = defaultdict(list)
     for r in rows:
         if r.state != 0 and r.game_id:
@@ -121,55 +84,28 @@ def same_game_spans(rows_a: Sequence[PresenceRow], rows_b: Sequence[PresenceRow]
     for r in list(rows_a) + list(rows_b):
         if r.game_id and r.game_name:
             names.setdefault(str(r.game_id), r.game_name)
-    ga, gb = _game_intervals(rows_a), _game_intervals(rows_b)
+    ga, gb = game_intervals(rows_a), game_intervals(rows_b)
     spans: list[Span] = []
     for game in set(ga) & set(gb):
         for s, e in ga[game]:
             for c, d in gb[game]:
                 lo, hi = max(s, c), min(e, d)
                 if hi - lo >= MIN_OVERLAP:
-                    spans.append(Span(lo, hi, names.get(game, f"App {game}"), "game"))
+                    spans.append(Span(lo, hi, names.get(game, f"App {game}"), "game", game))
     return spans
 
 
 def combine(spans: Iterable[Span]) -> list[Span]:
-    """One session per stretch; a confirmed sighting upgrades the overlapping likely span."""
+    """Merge only overlapping/touching stretches (never bridge gaps); confirmed sightings upgrade the basis."""
     out: list[Span] = []
     for s in sorted(spans, key=lambda x: (x.start, x.end)):
         last = out[-1] if out else None
-        if last and s.start - last.end <= JOIN and (last.game == s.game or not s.game or not last.game):
+        if last and s.start <= last.end and _same_game(last, s):
             last.end = max(last.end, s.end)
             last.game = last.game or s.game
+            last.game_id = last.game_id or s.game_id
             if s.confirmed and not last.confirmed:
                 last.basis = s.basis
         else:
-            out.append(Span(s.start, s.end, s.game, s.basis))
+            out.append(Span(s.start, s.end, s.game, s.basis, s.game_id))
     return out
-
-
-def are_friends(friends: Mapping[str, set[str]], a: str, b: str) -> bool:
-    return b in friends.get(a, set()) or a in friends.get(b, set())
-
-
-def partners(
-    steamid: str,
-    others: Mapping[str, str],
-    rows: Mapping[str, Sequence[PresenceRow]],
-    sightings: Sequence[dict[str, Any]],
-    friends: Mapping[str, set[str]],
-) -> list[Partner]:
-    """Tracked profiles `steamid` played with, most time together first.
-
-    others   - {steamid: name} of the other tracked profiles
-    rows     - presence per profile (observed rows; inferred hidden play is ignored)
-    friends  - friend steamids per tracked profile (from the friends snapshots)
-    """
-    out = []
-    for other, name in others.items():
-        if other == steamid or not are_friends(friends, steamid, other):
-            continue
-        spans = lobby_spans(sightings, steamid, other) + same_game_spans(rows.get(steamid, ()), rows.get(other, ()))
-        spans = combine(spans)
-        if spans:
-            out.append(Partner(other, name, spans))
-    return sorted(out, key=lambda p: (p.confirmed_seconds > 0, p.seconds), reverse=True)

@@ -196,6 +196,10 @@ MIGRATIONS = [
     -- 按需查看的缓存档案：role='friend' 且 active=0 时不进状态轮询和后台任务，viewed_at 供定期清理
     ALTER TABLE profiles ADD COLUMN viewed_at REAL;
     """,
+    """
+    -- “和谁玩”的房间/服务器线索查询只扫有 lobby/server 的行，避免随时间全表扫描
+    CREATE INDEX presence_by_lobby_server ON presence_spans (started_at) WHERE lobby IS NOT NULL OR server IS NOT NULL;
+    """,
 ]
 
 

@@ -20,7 +20,7 @@ Self-hosted recorder for Steam public activity and CS2 match data. Run it on you
 - **Played with**: estimates for the last 30 days among friends, in three tiers:
   - **Very likely**: seen in the same lobby or on the same game server;
   - **Likely**: playing the same game with at least 12 minutes of overlap and start/stop times within 15 minutes;
-  - **Weak**: overlapping time only (expandable, not counted toward time together). Estimated hidden-play spans are excluded.
+  - **Weak**: at least 12 minutes of overlap in the same game, but start/stop times more than 15 minutes apart (expand to see the overlap of each span; not counted toward time together). Estimated hidden-play spans are excluded; durations sum only actual overlap intervals (no break gaps) and the per-person total counts only "Very likely" and "Likely" spans.
 - **Friend graph**: see which friends know each other, and add notes and tags.
 - **Stats**: daily playtime charts over 7, 30, or 90 days, most played games (including estimated hidden play), all-time Steam playtime, and comparison with friends.
 - **Other sites**: one-click links to CSRep, CSStats, Leetify, FACEIT Finder, and more.

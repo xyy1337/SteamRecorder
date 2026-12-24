@@ -253,7 +253,6 @@
   "最爱的指南": "Favorite guide",
   "最爱的游戏": "Favorite game",
   "最爱的群组": "Favorite group",
-  "最近 30 天的推测。“很可能”是同一房间或服务器；“可能”是玩同一款游戏，且开始或结束时间接近；“线索”只是时间重叠。": "Estimates for the last 30 days. “Very likely”: same lobby or server. “Likely”: same game, started or stopped at about the same time. “Weak”: only overlapping time.",
   "最近一次状态采样": "Last status check",
   "最近同队": "Last together",
   "最近游玩": "Last played",
@@ -419,5 +418,8 @@
   "非目标只按需读取公开数据；设为目标后才会持续记录在线、游戏库和社区变化。": "Non-target profiles load public data on demand. Make someone a target to continuously record online status, game library, and community changes.",
   "正在补充社区内容…": "Loading more community content…",
   "正在补充队友比赛数据…": "Loading more teammate match data…",
-  "这部分暂时没读到，点右边链接到 Steam 查看。": "This section could not be loaded yet. Use the link on the right to view it on Steam."
+  "这部分暂时没读到，点右边链接到 Steam 查看。": "This section could not be loaded yet. Use the link on the right to view it on Steam.",
+  "最近 30 天的推测（只算 Steam 好友）。“很可能”是同一房间或服务器；“可能”同游戏重叠至少 12 分钟且开始或结束相差 15 分钟内；“线索”同游戏重叠至少 12 分钟但起止相差超过 15 分钟。人物右侧时长只累计“很可能/可能”时段，不含线索。": "Estimates for the last 30 days (Steam friends only). “Very likely”: same lobby or server. “Likely”: same game with at least 12 minutes of overlap and start/end within 15 minutes. “Weak”: same game with at least 12 minutes of overlap but start and end more than 15 minutes apart. The duration beside a name sums only “Very likely” and “Likely” time, excluding weak matches.",
+  "重叠 {d}": "overlap {d}",
+  "还没有计入时长的同玩记录，可点击下方查看线索。": "No counted play-together time yet. Open the weak matches below to view overlaps."
 }

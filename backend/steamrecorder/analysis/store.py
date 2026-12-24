@@ -7,7 +7,7 @@ from typing import Any
 
 from ..models import PresenceRow
 from .hidden import LAG, HiddenPlay, detect_hidden_play
-from .together import Span, combine, lobby_spans, same_game_spans
+from .together import Span, combine, game_intervals, lobby_spans, same_game_spans
 
 NEAR = 15 * 60  # 开始或结束相差在此以内，视为“一起进出”
 SQL_PRESENCE = "SELECT * FROM presence_spans WHERE steamid = ? AND ended_at > ? AND started_at < ? ORDER BY started_at"
@@ -39,15 +39,13 @@ def hidden_play(con: sqlite3.Connection, steamid: str, since: float, until: floa
     return [h for h in found if h.end > since]
 
 
-def _tier(span: Span, a: list[PresenceRow], b: list[PresenceRow]) -> str:
+def _tier(span: Span, sa: list[tuple[float, float]], sb: list[tuple[float, float]]) -> str:
+    """sa/sb：双方在 span 这款 appid 上合并后的连续会话区间，避免状态碎片把真实起止点切丢。"""
     if span.confirmed:
         return "very_likely"
-
-    def edges(rows: list[PresenceRow]) -> list[tuple[float, float]]:
-        return [(r.started_at, r.ended_at) for r in rows if r.game_name == span.game and r.ended_at > span.start and r.started_at < span.end]
-
-    ea, eb = edges(a), edges(b)
-    close = ea and eb and (abs(ea[0][0] - eb[0][0]) <= NEAR or abs(ea[-1][1] - eb[-1][1]) <= NEAR)
+    ga = [iv for iv in sa if iv[0] <= span.start and iv[1] >= span.end]
+    gb = [iv for iv in sb if iv[0] <= span.start and iv[1] >= span.end]
+    close = ga and gb and any(abs(a0 - b0) <= NEAR or abs(a1 - b1) <= NEAR for a0, a1 in ga for b0, b1 in gb)
     return "likely" if close else "clue"
 
 
@@ -68,21 +66,25 @@ def partners(con: sqlite3.Connection, steamid: str, since: float, until: float) 
         (steamid, steamid)).fetchall()
     sightings: dict[str, list[dict[str, Any]]] = {}
     for r in con.execute(
-        "SELECT * FROM presence_spans WHERE (lobby IS NOT NULL OR server IS NOT NULL) AND ended_at > ? AND started_at < ?", (since, until)):
+        """SELECT steamid, lobby, server, game_id, game_name, started_at, ended_at FROM presence_spans
+           WHERE (lobby IS NOT NULL OR server IS NOT NULL) AND ended_at > ? AND started_at < ?""", (since, until)):
         start, end = max(r["started_at"], since), min(r["ended_at"], until)
         if end <= start:
             continue
         sightings.setdefault(r["steamid"], []).append({"steamid": r["steamid"], "lobby": r["lobby"], "server": r["server"],
-                                                       "game": r["game_name"], "start": start, "end": end})
+                                                       "game": r["game_name"], "game_id": r["game_id"], "start": start, "end": end})
     mine = _clip(presence(con, steamid, since, until), since, until)
+    my_games = game_intervals(mine)
     out = []
     for f in friends:
         rows = _clip(presence(con, f["steamid"], since, until), since, until)
+        fg_games = game_intervals(rows)
         seen = sightings.get(steamid, []) + sightings.get(f["steamid"], [])
         spans = combine(same_game_spans(mine, rows) + lobby_spans(seen, steamid, f["steamid"]))
         if not spans:
             continue
-        items = [{"start": s.start, "end": s.end, "game": s.game, "tier": _tier(s, mine, rows)} for s in spans]
+        items = [{"start": s.start, "end": s.end, "game": s.game,
+                  "tier": _tier(s, my_games.get(s.game_id or "", []), fg_games.get(s.game_id or "", []))} for s in spans]
         best = min(items, key=lambda i: ("very_likely", "likely", "clue").index(i["tier"]))["tier"]
         seconds = sum(s.seconds for s, i in zip(spans, items) if i["tier"] != "clue")
         out.append({"steamid": f["steamid"], "name": f["name"], "avatar": f["avatar"], "tier": best,

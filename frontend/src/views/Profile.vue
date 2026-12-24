@@ -218,9 +218,9 @@
                 </table>
             </template>
             <template #partners>
-                <p class="text-muted-foreground my-3">{{ t('最近 30 天的推测。“很可能”是同一房间或服务器；“可能”是玩同一款游戏，且开始或结束时间接近；“线索”只是时间重叠。') }}</p>
+                <p class="text-muted-foreground my-3">{{ t('最近 30 天的推测（只算 Steam 好友）。“很可能”是同一房间或服务器；“可能”同游戏重叠至少 12 分钟且开始或结束相差 15 分钟内；“线索”同游戏重叠至少 12 分钟但起止相差超过 15 分钟。人物右侧时长只累计“很可能/可能”时段，不含线索。') }}</p>
                 <LoadState v-if="!lists.partners" :error="failed.partners" @retry="loadList('partners')" />
-                <p v-else-if="!partners.length" class="py-4">{{ t('还没有发现一起玩的记录。') }}</p>
+                <p v-else-if="!partners.length" class="py-4">{{ clueCount ? t('还没有计入时长的同玩记录，可点击下方查看线索。') : t('还没有发现一起玩的记录。') }}</p>
                 <ul v-else class="divide-y">
                     <li v-for="p in partners" :key="p.steamid">
                         <details class="group py-2.5">
@@ -229,7 +229,7 @@
                                 <Badge :variant="p.tier === 'clue' ? 'outline' : 'secondary'">{{ t(TIERS[p.tier]) }}</Badge><span v-if="p.tier !== 'clue'" class="whitespace-nowrap">{{ duration(p.seconds) }}</span>
                             </summary>
                             <ul class="text-muted-foreground mt-2 space-y-1 pl-12">
-                                <li v-for="s in p.spans" :key="s.start">{{ dayLabel(s.start) }} {{ clock(s.start) }}–{{ clock(s.end) }} · {{ s.game }} · {{ t(TIERS[s.tier]) }}</li>
+                                <li v-for="s in p.spans" :key="s.start">{{ dayLabel(s.start) }} {{ clock(s.start) }}–{{ clock(s.end) }} · {{ s.game }} · {{ t(TIERS[s.tier]) }} · {{ s.tier === 'clue' ? t('重叠 {d}', { d: duration(s.end - s.start) }) : duration(s.end - s.start) }}</li>
                             </ul>
                         </details>
                     </li>
