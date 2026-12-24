@@ -66,3 +66,19 @@ def prune(con: sqlite3.Connection, now: float, days: int) -> None:
         # leetify_matches 与 Leetify 最近 100 场对应且 cs2 past 事件永不清：删了会在下次同步重新插入并重复写动态
         con.execute("DELETE FROM library_checks WHERE at < ?", (old,))
         con.execute("DELETE FROM api_usage WHERE day < date(?, 'unixepoch')", (now - 30 * DAY,))
+
+
+def prune_viewed(con: sqlite3.Connection, now: float, keep_days: int = 14) -> int:
+    """清理很久没再打开过的按需缓存档案（仅 active=0 的非目标），监控中的目标和好友不受影响。"""
+    cutoff = now - keep_days * DAY
+    with transaction(con):
+        ids = [r[0] for r in con.execute(
+            "SELECT steamid FROM profiles WHERE role = 'friend' AND active = 0 AND viewed_at IS NOT NULL AND viewed_at < ?",
+            (cutoff,),
+        )]
+        for sid in ids:
+            con.execute("DELETE FROM profiles WHERE steamid = ?", (sid,))
+            con.execute("DELETE FROM settings WHERE key LIKE ?", (f"peek:%:{sid}",))
+        if ids:
+            con.execute("DELETE FROM friend_edges WHERE friend NOT IN (SELECT steamid FROM profiles)")
+    return len(ids)

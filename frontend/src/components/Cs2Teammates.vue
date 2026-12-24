@@ -1,6 +1,6 @@
 <script setup>
     import { ExternalLink } from '@lucide/vue';
-    import { onMounted, ref } from 'vue';
+    import { onMounted, onUnmounted, ref } from 'vue';
     import { Badge } from '@/components/ui/badge';
     import { api } from '@/lib/api';
     import { sourceName } from '@/lib/cs2';
@@ -9,9 +9,14 @@
     import LoadState from './LoadState.vue';
     import Person from './Person.vue';
 
-    const props = defineProps({ steamid: { type: String, required: true } });
+    const props = defineProps({ steamid: { type: String, required: true }, isTarget: { type: Boolean, default: true } });
     const rows = ref(null);
     const error = ref('');
+    const toppingUp = ref(false);
+    const remaining = ref(0);
+    let stopped = false;
+    onUnmounted(() => { stopped = true; });
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
     async function load() {
         error.value = '';
@@ -21,7 +26,26 @@
             error.value = err.message;
         }
     }
-    onMounted(load);
+    onMounted(async () => {
+        if (!props.isTarget) {
+            await api(`/profiles/${props.steamid}/peek`, { method: 'POST', body: { section: 'leetify' } }).catch(() => null);
+        }
+        await load();
+        // 每次小批补几场队友详情，边加载边显示；触发 Leetify 网页限流暂停就停手
+        toppingUp.value = true;
+        try {
+            for (let i = 0; i < 30 && !stopped; i++) {
+                const st = await api(`/profiles/${props.steamid}/peek`, { method: 'POST', body: { section: 'teammates', batch: 4 } }).catch(() => null);
+                if (!st || stopped) break;
+                remaining.value = st.teammates_pending;
+                await load();
+                if (st.teammates_paused || st.teammates_pending === 0) break;
+                await wait(400);
+            }
+        } finally {
+            toppingUp.value = false;
+        }
+    });
 </script>
 
 <template>
@@ -30,7 +54,7 @@
     <template v-else>
         <div class="mb-2 flex items-center justify-between gap-3">
             <h2 class="font-semibold">{{ t('CS 队友') }}</h2>
-            <span class="text-muted-foreground text-xs">{{ t('来自 Leetify 最近 100 场比赛（同队 2 场及以上）') }}</span>
+            <span class="text-muted-foreground text-xs">{{ toppingUp && remaining > 0 ? t('正在补充队友比赛数据…') : t('来自 Leetify 最近 100 场比赛（同队 2 场及以上）') }}</span>
         </div>
         <div class="overflow-x-auto">
             <table class="w-full text-sm tabular-nums sm:text-base">
@@ -50,8 +74,7 @@
                             <div class="flex items-start gap-2.5">
                                 <Person :person="{ name: p.name, avatar: p.avatar }" size="size-8" :dot="false" />
                                 <div class="min-w-0">
-                                    <RouterLink v-if="p.tracked" :to="`/u/${p.steamid}`" class="font-medium hover:underline">{{ p.name }}</RouterLink>
-                                    <span v-else class="font-medium">{{ p.name }}</span>
+                                    <RouterLink :to="`/u/${p.steamid}`" class="font-medium hover:underline">{{ p.name }}</RouterLink>
                                     <div v-if="p.third_party?.length" class="text-muted-foreground mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs">
                                         <template v-for="src in p.third_party" :key="src">
                                             <Badge variant="outline" class="px-1.5 py-0 text-[10px]">{{ t(sourceName(src)) }}</Badge>

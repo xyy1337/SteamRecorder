@@ -1,7 +1,7 @@
 <script setup>
     import { t } from '@/lib/i18n';
     import { ExternalLink } from '@lucide/vue';
-    import { computed, onMounted, ref, watch } from 'vue';
+    import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
     import { useRouter } from 'vue-router';
     import Feed from '@/components/Feed.vue';
     import Achievements from '@/components/Achievements.vue';
@@ -40,7 +40,9 @@
     const tabs = computed(() => [
         { value: 'events', label: t('动态') }, { value: 'timeline', label: t('时间线') }, { value: 'games', label: t('游戏') },
         { value: 'partners', label: t('和谁玩') }, ...(isTarget.value ? [] : [{ value: 'friends', label: t('好友') }]),
-        ...(isTarget.value ? [{ value: 'achievements', label: t('成就') }, ...(profile.value.leetify?.synced ? [{ value: 'cs2', label: 'CS2' }, { value: 'cs2teammates', label: 'CS 队友' }] : []), { value: 'items', label: t('社区') }] : []),
+        { value: 'achievements', label: t('成就') },
+        ...(!isTarget.value || profile.value?.leetify?.synced ? [{ value: 'cs2', label: 'CS2' }, { value: 'cs2teammates', label: 'CS 队友' }] : []),
+        { value: 'items', label: t('社区') },
         { value: 'external', label: t('其他网站') }
     ].map((x) => ({ ...x, label: t(x.label) })));
 
@@ -69,10 +71,14 @@
 
     const wishes = computed(() => items('wishlist').filter((w) => !w.removed_at));
     const named = computed(() => items('group').filter((g) => g.data.name));
+    const webDone = ref(false);
+    const itemsLoading = ref(false);
     const none = (kind, text) => {
         if (profile.value.synced[kind]) return text;
         const blocked = ['comment', 'review'].includes(kind) && store.status?.community_paused_until;
-        return blocked ? t('Steam 不让服务器读取这部分，点右边的链接直接看。') : t('正在读取，稍后就会出现。');
+        if (blocked) return t('Steam 不让服务器读取这部分，点右边的链接直接看。');
+        if (!isTarget.value && webDone.value) return t('这部分暂时没读到，点右边链接到 Steam 查看。');
+        return t('正在读取，稍后就会出现。');
     };
 
     function achText(g) {
@@ -108,10 +114,56 @@
             failed.value = { ...failed.value, [name]: err.message };
         }
     }
-    watch(tab, (name) => ['partners', 'friends', 'items'].includes(name) && !lists.value[name] && loadList(name));
+    const peek = (section, batch = 10) => api(`/profiles/${id}/peek`, { method: 'POST', body: { section, batch } });
+    let dead = false;
+    onUnmounted(() => { dead = true; });
+
+    async function refreshProfile() {
+        try {
+            [profile.value, games.value] = await Promise.all([api(`/profiles/${id}`), api(`/profiles/${id}/games`)]);
+        } catch { /* 保留已显示的页面内容 */ }
+    }
+
+    async function loadItemsTab() {
+        if (!lists.value.items) await loadList('items');
+        if (isTarget.value || itemsLoading.value) return;
+        itemsLoading.value = true;
+        webDone.value = false;
+        try {
+            await peek('community').catch(() => null);
+            await refreshProfile();
+            await loadList('items');
+            // 社区网页共享 5 秒限速，每次推进一步，逐步补齐留言、评测、曾用名与群组名称
+            for (let i = 0; i < 20 && tab.value === 'items' && !dead; i++) {
+                const st = await peek('community_web').catch(() => null);
+                if (!st) break;
+                await refreshProfile();
+                await loadList('items');
+                if (st.community_paused || st.web_pending === 0) break;
+            }
+        } finally {
+            webDone.value = true;
+            itemsLoading.value = false;
+        }
+    }
+
+    watch(tab, (name) => {
+        if (['partners', 'friends'].includes(name) && !lists.value[name]) loadList(name);
+        if (name === 'items') loadItemsTab();
+    });
     onMounted(() => guard(async () => {
-        [profile.value, games.value] = await Promise.all([api(`/profiles/${id}`), api(`/profiles/${id}/games`)]);
+        profile.value = await api(`/profiles/${id}`);  // 先确保缓存档案已建好，再并发拉其余接口
+        [games.value] = await Promise.all([api(`/profiles/${id}/games`)]);
         await loadTimeline();
+        if (!isTarget.value) {
+            peek('all').then(async () => {
+                if (dead) return;
+                await refreshProfile();
+                await loadTimeline();
+                if (lists.value.friends) await loadList('friends');
+                if (lists.value.partners) await loadList('partners');
+            }).catch(() => {});
+        }
     }));
 </script>
 
@@ -140,6 +192,7 @@
         </header>
 
         <NoteEditor :profile="profile" @saved="Object.assign(profile, $event)" />
+        <p v-if="!isTarget" class="text-muted-foreground mt-2 text-sm">{{ t('非目标只按需读取公开数据；设为目标后才会持续记录在线、游戏库和社区变化。') }}</p>
         <TabsUnderline v-model="tab" :items="tabs" :aria-label="t('资料分类')"  unmount-on-hide>
             <template #timeline>
                 <div class="my-3 flex gap-2" role="group" :aria-label="t('时间范围')" >
@@ -198,10 +251,11 @@
                     </tbody>
                 </table>
             </template>
-            <template #achievements><Achievements :steamid="id" /></template>
-            <template #cs2><Cs2 :steamid="id" /></template>
-            <template #cs2teammates><Cs2Teammates :steamid="id" /></template>
+            <template #achievements><Achievements :steamid="id" :is-target="isTarget" /></template>
+            <template #cs2><Cs2 :steamid="id" :is-target="isTarget" /></template>
+            <template #cs2teammates><Cs2Teammates :steamid="id" :is-target="isTarget" /></template>
             <template #items>
+                <p v-if="itemsLoading" class="text-muted-foreground mt-2 text-sm">{{ t('正在补充社区内容…') }}</p>
                 <LoadState v-if="!lists.items" :error="failed.items" @retry="loadList('items')" />
                 <div v-else class="mt-3 space-y-8">
                     <section>
@@ -249,7 +303,7 @@
                     </section>
                     <section>
                         <SectionTitle :href="`https://steamcommunity.com/profiles/${id}/groups/`">{{ t('群组') }} {{ profile.synced.group ? items('group').length : '' }}</SectionTitle>
-                        <p v-if="!named.length" class="text-muted-foreground">{{ profile.synced.group && !items('group').length ? t('没有公开群组。') : store.status?.community_paused_until ? t('Steam 不让服务器读取群组名称，点右边的链接直接看。') : t('正在读取，稍后就会出现。') }}</p>
+                        <p v-if="!named.length" class="text-muted-foreground">{{ profile.synced.group && !items('group').length ? t('没有公开群组。') : store.status?.community_paused_until ? t('Steam 不让服务器读取群组名称，点右边的链接直接看。') : !isTarget && webDone ? t('这部分暂时没读到，点右边链接到 Steam 查看。') : t('正在读取，稍后就会出现。') }}</p>
                         <ul class="grid gap-x-6 sm:grid-cols-2">
                             <li v-for="g in named" :key="g.id" class="flex items-center gap-3 border-b py-2">
                                 <Person :person="{ name: g.data.name, avatar: g.data.avatar }" size="size-8" /><a :href="`https://steamcommunity.com/groups/${encodeURIComponent(g.data.url)}`" target="_blank" rel="noreferrer" class="min-w-0 break-words hover:underline">{{ g.data.name }}</a>

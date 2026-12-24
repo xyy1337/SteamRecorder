@@ -112,26 +112,28 @@ class CommunityClient:
             base_url=BASE, timeout=15, transport=transport, follow_redirects=True, max_redirects=3, headers={"User-Agent": "steamrecorder"}
         )
         self._sleep, self._last, self.on_call = sleep, 0.0, on_call
+        self._lock = asyncio.Lock()  # 后台与按需读取共用同一个客户端时，保证单并发和请求间隔
 
     async def close(self) -> None:
         await self._http.aclose()
 
     async def _get(self, path: str, **params: Any) -> httpx.Response:
-        await self._sleep(max(0.0, SPACING - (time.monotonic() - self._last)))
-        self.on_call("community")
-        try:
-            resp = await self._http.get(path, params={"l": "english", **params})
-        except httpx.HTTPError as exc:
-            raise CommunityError(f"社区页面网络错误 {type(exc).__name__}") from None
-        finally:
-            self._last = time.monotonic()
-        if resp.status_code in (403, 429):
-            raise CommunityBlocked(f"社区页面返回 {resp.status_code}")
-        if resp.url.host != "steamcommunity.com" or resp.url.path.startswith("/login"):
-            raise CommunityBlocked("社区页面要求登录或验证")
-        if resp.status_code != 200:
-            raise CommunityError(f"社区页面返回 {resp.status_code}")
-        return resp
+        async with self._lock:
+            await self._sleep(max(0.0, SPACING - (time.monotonic() - self._last)))
+            self.on_call("community")
+            try:
+                resp = await self._http.get(path, params={"l": "english", **params})
+            except httpx.HTTPError as exc:
+                raise CommunityError(f"社区页面网络错误 {type(exc).__name__}") from None
+            finally:
+                self._last = time.monotonic()
+            if resp.status_code in (403, 429):
+                raise CommunityBlocked(f"社区页面返回 {resp.status_code}")
+            if resp.url.host != "steamcommunity.com" or resp.url.path.startswith("/login"):
+                raise CommunityBlocked("社区页面要求登录或验证")
+            if resp.status_code != 200:
+                raise CommunityError(f"社区页面返回 {resp.status_code}")
+            return resp
 
     async def comments(self, steamid: str) -> Page:
         resp = await self._get(f"/comment/Profile/render/{steamid}/-1/", start=0, count=50)

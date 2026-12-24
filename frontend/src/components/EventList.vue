@@ -9,7 +9,7 @@
     import GameIcon from './GameIcon.vue';
     import Person from './Person.vue';
 
-    const props = defineProps({ steamid: { type: String, default: '' }, kinds: { type: String, default: '' }, friendsOf: { type: String, default: '' } });
+    const props = defineProps({ steamid: { type: String, default: '' }, kinds: { type: String, default: '' }, friendsOf: { type: String, default: '' }, isTarget: { type: Boolean, default: false } });
     const PAGE = 80;
     const rows = ref([]);
     const loading = ref(true);
@@ -18,6 +18,8 @@
     const opened = ref(new Set());
     const toggle = (id) => (opened.value.has(id) ? opened.value.delete(id) : opened.value.add(id));
     let version = 0;
+    let peekedFor = '';
+    let lastSid = null;
 
     const query = (extra = {}) => {
         const q = new URLSearchParams({ limit: PAGE, ...extra });
@@ -29,8 +31,18 @@
 
     async function load() {
         const mine = ++version;
+        if (lastSid !== props.steamid) {
+            rows.value = [];
+            lastSid = props.steamid;
+        }
         loading.value = true;
         try {
+            if (props.steamid && !props.isTarget && peekedFor !== props.steamid) {
+                // 非目标先按需补齐公开动态（首次有骨架屏，之后命中缓存直接读库），不再对着空数组一直显示“正在读取”
+                await api(`/profiles/${props.steamid}/peek`, { method: 'POST', body: { section: 'all', batch: 10 } })
+                    .then(() => { peekedFor = props.steamid; }, () => {});
+            }
+            if (mine !== version) return;
             const data = await api(query());
             if (mine !== version) return;
             rows.value = data;
@@ -91,7 +103,7 @@
             <Skeleton v-for="i in 6" :key="i" class="h-12 w-full" />
         </div>
         <p v-else-if="!rows.length && !error" class="text-muted-foreground py-10 text-center">
-            {{ kinds ? t('没有这类动态。') : t('正在读取，稍后就会出现。') }}
+            {{ kinds ? t('没有这类动态。') : t('还没有动态。') }}
         </p>
         <section v-for="d in days" :key="d.day">
             <h2 class="bg-background text-muted-foreground sticky top-0 z-10 py-2 text-sm font-medium">{{ dayLabel(d.day) }}</h2>

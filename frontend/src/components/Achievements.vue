@@ -1,12 +1,12 @@
 <script setup>
-    import { computed, ref, useTemplateRef, watch } from 'vue';
+    import { computed, onUnmounted, ref, useTemplateRef, watch } from 'vue';
     import { Button } from '@/components/ui/button';
     import { api } from '@/lib/api';
     import { dateTime } from '@/lib/format';
     import GameIcon from './GameIcon.vue';
     import LoadState from './LoadState.vue';
 
-    const props = defineProps({ steamid: { type: String, required: true } });
+    const props = defineProps({ steamid: { type: String, required: true }, isTarget: { type: Boolean, default: true } });
     const PAGE = 200;
     const page = ref(1);
     const data = ref(null);
@@ -14,12 +14,35 @@
     const loading = ref(false);
     const top = useTemplateRef('top');
     const pages = computed(() => Math.max(1, Math.ceil((data.value?.total ?? 0) / PAGE)));
+    let peeked = false;
+    let toppingUp = false;
+    let alive = true;
+    onUnmounted(() => { alive = false; });
+
+    async function topUp() {
+        toppingUp = true;
+        try {
+            for (let i = 0; i < 5 && alive && page.value === 1; i++) {
+                const st = await api(`/profiles/${props.steamid}/peek`, { method: 'POST', body: { section: 'achievements', batch: 16 } }).catch(() => null);
+                if (!st || !st.achievements_pending || !alive || page.value !== 1) break;
+                const got = await api(`/profiles/${props.steamid}/achievements?page=1`).catch(() => null);
+                if (got && alive && page.value === 1) data.value = got;
+            }
+        } finally {
+            toppingUp = false;
+        }
+    }
 
     async function load() {
         const mine = page.value;
         loading.value = true;
         error.value = '';
         try {
+            if (!props.isTarget && !peeked) {
+                peeked = true;
+                const st = await api(`/profiles/${props.steamid}/peek`, { method: 'POST', body: { section: 'achievements', batch: 12 } }).catch(() => null);
+                if (st?.achievements_pending > 0 && !toppingUp) topUp();
+            }
             const got = await api(`/profiles/${props.steamid}/achievements?page=${mine}`);
             if (mine === page.value) data.value = got;
         } catch (err) {

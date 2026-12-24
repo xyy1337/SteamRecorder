@@ -192,6 +192,10 @@ MIGRATIONS = [
         updated_at REAL NOT NULL
     );
     """,
+    """
+    -- 按需查看的缓存档案：role='friend' 且 active=0 时不进状态轮询和后台任务，viewed_at 供定期清理
+    ALTER TABLE profiles ADD COLUMN viewed_at REAL;
+    """,
 ]
 
 

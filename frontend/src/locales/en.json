@@ -414,5 +414,10 @@
   "预瞄": "Pre-aim",
   "马上": "Now",
   "验证中…": "Checking…",
-  "验证并保存": "Verify and save"
+  "验证并保存": "Verify and save",
+  "还没有动态。": "No activity yet.",
+  "非目标只按需读取公开数据；设为目标后才会持续记录在线、游戏库和社区变化。": "Non-target profiles load public data on demand. Make someone a target to continuously record online status, game library, and community changes.",
+  "正在补充社区内容…": "Loading more community content…",
+  "正在补充队友比赛数据…": "Loading more teammate match data…",
+  "这部分暂时没读到，点右边链接到 Steam 查看。": "This section could not be loaded yet. Use the link on the right to view it on Steam."
 }

@@ -29,5 +29,5 @@
         <span class="text-muted-foreground text-sm font-medium">{{ t('CS2 比赛记录') }}</span>
         <LeetifyBadge :href="leetifyProfile" />
     </div>
-    <EventList :kinds="kinds" :steamid="withFriends ? '' : steamid" :friends-of="withFriends ? steamid : ''" />
+    <EventList :kinds="kinds" :steamid="withFriends ? '' : steamid" :friends-of="withFriends ? steamid : ''" :is-target="isTarget" />
 </template>

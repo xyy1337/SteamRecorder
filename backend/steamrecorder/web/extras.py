@@ -38,6 +38,7 @@ async def maintain(collector: Collector) -> None:
                 maintenance.set_setting(con, "backup_error", "")
                 days = int(maintenance.get_setting(con, "retention_days", "365"))
                 maintenance.prune(con, now, days)
+                maintenance.prune_viewed(con, now)
                 log.info("每日备份完成：%s（明细保留 %s）", dest, "永久" if days <= 0 else f"{days} 天")
             except Exception as exc:
                 maintenance.set_setting(con, "backup_error", type(exc).__name__)

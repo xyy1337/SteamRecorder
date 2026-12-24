@@ -23,6 +23,7 @@ from ..collector.engine import Collector
 from ..steam.api import InvalidKey, SteamClient, SteamError, TargetNotFound
 from ..steam.community import CommunityClient
 from ..steam.leetify import LeetifyClient, LeetifyError, LeetifyKeyInvalid, LeetifyPlayerNotFound
+from ..steam.steamid import is_steamid64
 from . import extras
 from .auth import COOKIE, TTL, Auth
 
@@ -130,6 +131,23 @@ def create_app(collector: Collector, auth: Auth, *, collect: bool = True, dist: 
             raise HTTPException(404, "没有监控这个账号")
         return row
 
+    async def ensure_viewable(steamid: str) -> Any:
+        """资料页可读账号：未入库的有效 SteamID 自动建 active=0 的缓存档案（不进监控名单和在线列表）。"""
+        row = con.execute("SELECT * FROM profiles WHERE steamid = ?", (steamid,)).fetchone()
+        if row is not None:
+            if row["role"] != "target" and not row["active"]:
+                con.execute("UPDATE profiles SET viewed_at = ? WHERE steamid = ? AND active = 0", (time.time(), steamid))
+            return row
+        if not is_steamid64(steamid) or not collector.client.has_key:
+            raise HTTPException(404, "没有监控这个账号")
+        try:
+            created = await collector.ensure_cached(steamid)
+        except SteamError as exc:
+            raise HTTPException(502, str(exc)) from None
+        if created is None:
+            raise HTTPException(404, "没有监控这个账号")
+        return created
+
     @app.get("/api/people")
     async def people() -> list[dict[str, Any]]:
         """名单和当前状态，targets 是此人属于哪些目标（目标包含自己）。超过 3 分钟没有新采样就是未知。"""
@@ -203,7 +221,7 @@ def create_app(collector: Collector, auth: Auth, *, collect: bool = True, dist: 
 
     @app.get("/api/profiles/{steamid}")
     async def profile(steamid: str) -> dict[str, Any]:
-        p = dict(profile_or_404(steamid))
+        p = dict(await ensure_viewable(steamid))
         p["bans"] = json.loads(p["bans"]) if p["bans"] else None
         now = time.time()  # 图表配色跟着游戏走：最近 90 天玩得最多的 7 个，按编号固定
         p["palette"] = sorted(g["appid"] for g in play_stats(con, steamid, now, 90, ZoneInfo("UTC"))["games"][:7])
@@ -222,7 +240,7 @@ def create_app(collector: Collector, auth: Auth, *, collect: bool = True, dist: 
 
     @app.get("/api/profiles/{steamid}/timeline")
     async def timeline(steamid: str, days: Annotated[int, Query(ge=1, le=60)] = 7) -> dict[str, Any]:
-        profile_or_404(steamid)
+        await ensure_viewable(steamid)
         now = time.time()
         since = now - (days + 1) * 86400  # 多给一天，前端按浏览器时区切日
         spans = [{"start": max(r.started_at, since), "end": r.ended_at, "state": r.state, "game": r.game_name, "appid": r.game_id}
@@ -232,7 +250,7 @@ def create_app(collector: Collector, auth: Auth, *, collect: bool = True, dist: 
 
     @app.get("/api/profiles/{steamid}/games")
     async def games(steamid: str) -> list[dict[str, Any]]:
-        profile_or_404(steamid)
+        await ensure_viewable(steamid)
         return [dict(r) for r in con.execute(
             """SELECT l.appid, g.name, g.icon, l.minutes, l.last_played, l.minutes - l.base AS gained,
                  c.total AS ach_total, (SELECT COUNT(*) FROM achievements a WHERE a.steamid = ?1 AND a.appid = l.appid) AS ach_done
@@ -245,7 +263,7 @@ def create_app(collector: Collector, auth: Auth, *, collect: bool = True, dist: 
     @app.get("/api/profiles/{steamid}/achievements")
     async def achievements(steamid: str, page: Annotated[int, Query(ge=1, le=10000)] = 1) -> dict[str, Any]:
         """一页 200 个，新的在前。"""
-        profile_or_404(steamid)
+        await ensure_viewable(steamid)
         rows = con.execute(
             """SELECT a.appid, a.api, a.name, a.description, a.unlocked_at, g.name AS game, g.icon FROM achievements a
                LEFT JOIN games g USING (appid) WHERE a.steamid = ? ORDER BY a.unlocked_at DESC, a.appid, a.api LIMIT 200 OFFSET ?""",
@@ -256,7 +274,7 @@ def create_app(collector: Collector, auth: Auth, *, collect: bool = True, dist: 
     @app.get("/api/profiles/{steamid}/cs2")
     async def cs2(steamid: str) -> dict[str, Any]:
         """CS2 比赛记录，数据来自 Leetify。"""
-        p = profile_or_404(steamid)
+        p = await ensure_viewable(steamid)
         raw = json.loads(p["leetify"] or "{}")
         matches = [dict(r) for r in con.execute(
             """SELECT match_id AS id, finished_at, data_source, map_name, outcome, score_for, score_against, kills, deaths,
@@ -268,7 +286,7 @@ def create_app(collector: Collector, auth: Auth, *, collect: bool = True, dist: 
     @app.get("/api/profiles/{steamid}/cs2-teammates")
     async def cs2_teammates(steamid: str) -> list[dict[str, Any]]:
         """Leetify 比赛记录里的同队队友统计（最近 100 场，只保留同队 2 场及以上）。"""
-        profile_or_404(steamid)
+        await ensure_viewable(steamid)
         rows = con.execute(
             "SELECT finished_at, outcome, rounds_won, rounds_lost, data_source, teammates FROM leetify_matches "
             "WHERE steamid = ? AND teammates IS NOT NULL ORDER BY finished_at DESC LIMIT 100", (steamid,)).fetchall()
@@ -338,7 +356,7 @@ def create_app(collector: Collector, auth: Auth, *, collect: bool = True, dist: 
 
     @app.get("/api/profiles/{steamid}/items")
     async def items(steamid: str) -> list[dict[str, Any]]:
-        profile_or_404(steamid)
+        await ensure_viewable(steamid)
         out = []
         for r in con.execute(
             """SELECT i.*, g.name AS group_name, g.url AS group_url, g.avatar AS group_avatar FROM items i
@@ -353,14 +371,21 @@ def create_app(collector: Collector, auth: Auth, *, collect: bool = True, dist: 
                         "removed_at": r["removed_at"], "data": data})
         return out
 
+    @app.post("/api/profiles/{steamid}/peek")
+    async def peek_profile(steamid: str, section: Annotated[str, Body(embed=True, max_length=32)] = "all",
+                           batch: Annotated[int, Body(embed=True, ge=1, le=40)] = 10) -> dict[str, Any]:
+        """按需读取公开数据（Leetify、游戏库/徽章/好友/成就、社区 API 或单步社区网页），缓存并去重。"""
+        await ensure_viewable(steamid)
+        return await collector.peek(steamid, section=section, batch=batch)
+
     @app.get("/api/profiles/{steamid}/partners")
     async def partner_list(steamid: str) -> list[dict[str, Any]]:
-        profile_or_404(steamid)
+        await ensure_viewable(steamid)
         return together(steamid)
 
     @app.get("/api/profiles/{steamid}/friends")
     async def friends(steamid: str) -> list[dict[str, Any]]:
-        profile_or_404(steamid)
+        await ensure_viewable(steamid)
         played = {p["steamid"]: p for p in together(steamid)}
         return [{**dict(r), "tags": json.loads(r["tags"]), "together": round(played[r["steamid"]]["seconds"]) if r["steamid"] in played else 0,
                  "tier": played[r["steamid"]]["tier"] if r["steamid"] in played else None} for r in con.execute(

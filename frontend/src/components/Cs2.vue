@@ -9,7 +9,7 @@
     import { t } from '@/lib/i18n';
     import LoadState from './LoadState.vue';
 
-    const props = defineProps({ steamid: { type: String, required: true } });
+    const props = defineProps({ steamid: { type: String, required: true }, isTarget: { type: Boolean, default: true } });
     const profileUrl = computed(() => `https://leetify.com/app/profile/${props.steamid}`);
     const matchUrl = (id) => `https://leetify.com/app/match-details/${id}`;
     const data = ref(null);
@@ -23,7 +23,12 @@
             error.value = err.message;
         }
     }
-    onMounted(load);
+    onMounted(async () => {
+        if (!props.isTarget) {
+            await api(`/profiles/${props.steamid}/peek`, { method: 'POST', body: { section: 'leetify' } }).catch(() => null);
+        }
+        await load();
+    });
 
     const profile = computed(() => data.value?.profile ?? null);
     const matches = computed(() => data.value?.matches ?? []);

@@ -14,7 +14,7 @@ import time
 import zlib
 from collections.abc import Callable
 from datetime import UTC, datetime
-from typing import Any
+from typing import Any, ClassVar
 
 from ..analysis.store import hidden_play
 from ..config import Settings
@@ -105,6 +105,7 @@ class Collector:
         self.last_poll: float | None = None
         self.error: str | None = None
         self.wake = asyncio.Event()  # 名单或 Key 有变化时立即采样，不等下一分钟
+        self._peek_locks: dict[str, asyncio.Lock] = {}  # 同一人的按需读取去重，不阻塞采集主循环
         if community:
             community.on_call = self._count_call
         client.on_call = self._count_call
@@ -314,7 +315,7 @@ class Collector:
     def _exists(self, steamid: str) -> bool:
         return self.con.execute("SELECT 1 FROM profiles WHERE steamid = ?", (steamid,)).fetchone() is not None
 
-    async def _library(self, profile: sqlite3.Row) -> None:
+    async def _library(self, profile: sqlite3.Row, *, track_items: bool = False) -> None:
         steamid = profile["steamid"]
         games = await self.client.owned_games(steamid)
         now = self.clock()
@@ -358,7 +359,7 @@ class Collector:
                     self._playtime(steamid, appid, now, minutes, played)
                 if prev is not None and minutes > prev["minutes"]:
                     grew = True
-            if profile["role"] == "target" and games:
+            if (profile["role"] == "target" or track_items) and games:
                 self._sync_library(steamid, [int(g["appid"]) for g in games])
             self.con.execute("INSERT OR IGNORE INTO library_checks VALUES (?, ?)", (steamid, now))
             if grew:
@@ -373,6 +374,12 @@ class Collector:
         self._sync_items(steamid, "game", Page([Item(str(a), None, {"appid": a}) for a in appids], lost <= max(5, len(old) // 5)))
 
     async def _leetify(self, profile: sqlite3.Row) -> None:
+        """定时同步：比赛与摘要入库后，补齐段位和同队队友。"""
+        if await self._leetify_core(profile):
+            await self._backfill_ranks(profile["steamid"])
+            await self._backfill_teammates(profile["steamid"])
+
+    async def _leetify_core(self, profile: sqlite3.Row) -> bool:
         """Leetify 的比赛历史：首次同步的历史比赛标为 past 写进动态，之后的新比赛正常记录。"""
         steamid = profile["steamid"]
         try:
@@ -385,7 +392,7 @@ class Collector:
                     self.con.execute("UPDATE profiles SET leetify = ?, leetify_at = ? WHERE steamid = ?",
                                      (json.dumps({"not_found": True}), self.clock(), steamid))
                     self.leetify_error = None
-            return
+            return False
         now = self.clock()
         rows = [row for m in matches if (row := leetify_match(steamid, m)) is not None]
         with transaction(self.con):
@@ -422,15 +429,15 @@ class Collector:
                 stored["ranks"] = ranks
             self.con.execute("UPDATE profiles SET leetify = ?, leetify_at = ? WHERE steamid = ?",
                              (json.dumps(stored, ensure_ascii=False), now, steamid))
-        await self._backfill_ranks(steamid)
-        await self._backfill_teammates(steamid)
+        return True
 
-    async def _backfill_teammates(self, steamid: str) -> None:
+    async def _backfill_teammates(self, steamid: str, limit: int = 100) -> None:
         """给还没有队友数据的比赛补上同队队友（Leetify 单场详情，放慢速度，限流就暂停）。"""
         if self.clock() < self.leetify_web_paused_until:
             return
         rows = self.con.execute(
-            "SELECT match_id FROM leetify_matches WHERE steamid = ? AND teammates IS NULL ORDER BY finished_at DESC LIMIT 100", (steamid,)
+            "SELECT match_id FROM leetify_matches WHERE steamid = ? AND teammates IS NULL ORDER BY finished_at DESC LIMIT ?",
+            (steamid, limit),
         ).fetchall()
         for r in rows:
             mates = await self.leetify.game_teammates(steamid, r["match_id"])
@@ -576,15 +583,22 @@ class Collector:
                     if old is not None:
                         self._event(steamid, "bans", old=old, new=new)
 
-    async def _achievements(self, profile: sqlite3.Row) -> None:
+    ACH_DUE_SQL = """FROM (
+                 SELECT appid, MAX(at) AS at, MAX(last_played) AS played FROM playtime_log WHERE steamid = ? AND minutes > 0 GROUP BY appid
+               ) p LEFT JOIN achievement_checks c ON c.steamid = ? AND c.appid = p.appid
+               WHERE c.at IS NULL OR p.at > c.at OR (c.total = ? AND c.at < ?)"""
+
+    def _achievements_pending(self, steamid: str) -> int:
+        return self.con.execute(
+            f"SELECT COUNT(*) {self.ACH_DUE_SQL}", (steamid, steamid, ACH_PRIVATE, self.clock() - 86400)
+        ).fetchone()[0]
+
+    async def _achievements(self, profile: sqlite3.Row, limit: int = 40) -> None:
         """只查上次检查后时长有变化的游戏；首次逐步补齐全部历史。"""
         steamid = profile["steamid"]
         due = self.con.execute(
-            """SELECT p.appid, c.total AS checked FROM (
-                 SELECT appid, MAX(at) AS at, MAX(last_played) AS played FROM playtime_log WHERE steamid = ? AND minutes > 0 GROUP BY appid
-               ) p LEFT JOIN achievement_checks c ON c.steamid = ? AND c.appid = p.appid
-               WHERE c.at IS NULL OR p.at > c.at OR (c.total = ? AND c.at < ?) ORDER BY p.played DESC LIMIT 40""",
-            (steamid, steamid, ACH_PRIVATE, self.clock() - 86400),
+            f"SELECT p.appid, c.total AS checked {self.ACH_DUE_SQL} ORDER BY p.played DESC LIMIT ?",
+            (steamid, steamid, ACH_PRIVATE, self.clock() - 86400, limit),
         ).fetchall()
         for row in due:
             appid = row["appid"]
@@ -733,13 +747,256 @@ class Collector:
             self.con.execute("UPDATE profiles SET summary = ?, custom_url = ? WHERE steamid = ?",
                              (new["summary"], new["custom_url"], profile["steamid"]))
 
-    async def _group_names(self, steamid: str) -> None:
+    async def _group_names(self, steamid: str, limit: int = 30) -> None:
         missing = self.con.execute(
-            "SELECT item_id FROM items WHERE steamid = ? AND kind = 'group' AND item_id NOT IN (SELECT gid FROM groups) LIMIT 30", (steamid,)
+            "SELECT item_id FROM items WHERE steamid = ? AND kind = 'group' AND item_id NOT IN (SELECT gid FROM groups) LIMIT ?",
+            (steamid, limit),
         ).fetchall()
         for row in missing:
             g = await self.community.group(row["item_id"])
             self.con.execute("INSERT OR REPLACE INTO groups VALUES (?, ?, ?, ?)", (row["item_id"], g["name"], g["url"], g["avatar"]))
+
+    # ---- 按需读取公开资料（非目标好友、CS 队友或临时查看的 SteamID；不进监控轮询与后台任务） ----
+    PEEK_TTL: ClassVar[dict[str, int]] = {"steam": 30 * 60, "community": 30 * 60}
+    WEB_STEPS: ClassVar[tuple[str, ...]] = ("details", "comment", "review", "aliases", "group_names")
+    WEB_TTL = 3600
+
+    def _profile_row(self, steamid: str) -> sqlite3.Row:
+        return self.con.execute("SELECT * FROM profiles WHERE steamid = ?", (steamid,)).fetchone()
+
+    def _peek_get(self, key: str) -> str | None:
+        row = self.con.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()
+        return row[0] if row else None
+
+    def _peek_set(self, key: str, value: str) -> None:
+        self.con.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)", (key, value))
+
+    def _peek_fresh(self, steamid: str, section: str) -> bool:
+        value = self._peek_get(f"peek:{section}:{steamid}")
+        return value is not None and self.clock() - float(value) < self.PEEK_TTL[section]
+
+    async def ensure_cached(self, steamid: str) -> sqlite3.Row | None:
+        """给未入库的有效 SteamID 建 active=0 的缓存档案：不建 jobs、不写好友边、不进在线列表。"""
+        row = self.con.execute("SELECT * FROM profiles WHERE steamid = ?", (steamid,)).fetchone()
+        if row is not None:
+            return row
+        players = await self.client.summaries([steamid])
+        p = players.get(steamid)
+        if p is None:
+            return None
+        now = self.clock()
+        visibility = int(p.get("communityvisibilitystate", 1))
+        with transaction(self.con):
+            self.con.execute(
+                """INSERT INTO profiles (steamid, role, active, added_at, viewed_at, name, avatar, visibility, last_seen_active)
+                   VALUES (?, 'friend', 0, ?, ?, ?, ?, ?, ?)
+                   ON CONFLICT(steamid) DO UPDATE SET viewed_at = excluded.viewed_at""",
+                (steamid, now, now, p.get("personaname"), p.get("avatarfull"), visibility,
+                 now if int(p.get("personastate", 0)) else None),
+            )
+        return self._profile_row(steamid)
+
+    async def peek(self, steamid: str, section: str = "all", batch: int = 10) -> dict[str, Any]:
+        """按段补齐公开数据。相同 section 在缓存有效期内直接读库；多人同时打开只跑一份。"""
+        lock = self._peek_locks.setdefault(steamid, asyncio.Lock())
+        async with lock:
+            sections = ["leetify", "steam", "achievements", "community"] if section == "all" else [section]
+            for part in dict.fromkeys(sections):
+                if part == "leetify":
+                    await self._peek_leetify(steamid)
+                elif part == "teammates":
+                    await self._peek_teammates(steamid, batch)
+                elif part == "steam":
+                    await self._peek_steam(steamid)
+                elif part == "achievements":
+                    await self._peek_achievements(steamid, batch)
+                elif part == "community":
+                    await self._peek_community(steamid)
+                elif part == "community_web":
+                    await self._peek_community_web(steamid)
+            row = self._profile_row(steamid)
+            return {
+                "ok": True,
+                "leetify_at": row["leetify_at"] if row else None,
+                "level": row["level"] if row else None,
+                "teammates_pending": self.con.execute(
+                    "SELECT COUNT(*) FROM leetify_matches WHERE steamid = ? AND teammates IS NULL", (steamid,)
+                ).fetchone()[0],
+                "teammates_paused": self.clock() < self.leetify_web_paused_until,
+                "achievements_pending": self._achievements_pending(steamid),
+                "web_pending": len(self._web_pending(steamid)),
+                "community_paused": self.clock() < self.community_paused_until,
+            }
+
+    def _pause_steam(self, exc: RateLimited) -> None:
+        self.paused_until = self.clock() + max(60.0, exc.retry_after)
+
+    async def _peek_leetify(self, steamid: str) -> None:
+        if not self.leetify.has_key or self.clock() < self.leetify_paused_until:
+            return
+        row = self._profile_row(steamid)
+        if row is None:
+            return
+        if row["leetify_at"] is not None and self.clock() - row["leetify_at"] < 900:
+            return
+        try:
+            ok = await self._leetify_core(row)
+            if ok:
+                await self._backfill_ranks(steamid)
+        except LeetifyRateLimited as exc:
+            self.leetify_paused_until = self.clock() + max(60.0, exc.retry_after)
+            self.leetify_error = str(exc)
+        except LeetifyError as exc:
+            self.leetify_error = str(exc)
+
+    async def _peek_teammates(self, steamid: str, batch: int) -> None:
+        try:
+            await self._backfill_teammates(steamid, limit=max(1, min(batch, 10)))
+        except LeetifyError:
+            pass
+
+    async def _peek_steam(self, steamid: str) -> None:
+        row = self._profile_row(steamid)
+        if row is None or row["role"] == "target" or self._peek_fresh(steamid, "steam"):
+            return
+        if self.clock() < self.paused_until:
+            return
+        for kind in ("basic", "bans", "library", "badges", "friends"):
+            try:
+                if kind == "basic":
+                    p = (await self.client.summaries([steamid])).get(steamid)
+                    if p and self._exists(steamid):
+                        visibility = int(p.get("communityvisibilitystate", 1))
+                        online = visibility == 3 and int(p.get("personastate", 0)) != 0
+                        with transaction(self.con):
+                            self.con.execute(
+                                """UPDATE profiles SET name = ?, avatar = ?, visibility = ?,
+                                     last_seen_active = CASE WHEN ? THEN ? ELSE last_seen_active END WHERE steamid = ?""",
+                                (p.get("personaname"), p.get("avatarfull"), visibility, online, self.clock(), steamid),
+                            )
+                elif kind == "bans":
+                    await self._bans([steamid])
+                elif kind == "library":
+                    await self._library(self._profile_row(steamid), track_items=True)
+                elif kind == "badges":
+                    await self._badges(self._profile_row(steamid))
+                else:
+                    await self._friends(self._profile_row(steamid))
+            except RateLimited as exc:
+                self._pause_steam(exc)
+                break
+            except SteamError as exc:
+                log.info("按需读取 %s 的 %s 失败：%s", steamid, kind, exc)
+        self._peek_set(f"peek:steam:{steamid}", str(self.clock()))
+
+    async def _peek_achievements(self, steamid: str, batch: int) -> None:
+        row = self._profile_row(steamid)
+        if row is None or row["role"] == "target" or self.clock() < self.paused_until:
+            return
+        try:
+            await self._achievements(row, limit=max(1, min(batch, 40)))
+        except RateLimited as exc:
+            self._pause_steam(exc)
+        except SteamError as exc:
+            log.info("按需读取 %s 成就失败：%s", steamid, exc)
+
+    async def _peek_community(self, steamid: str) -> None:
+        """Steam Web API 的社区相关数据（群组、愿望单、装扮、截图、作品、指南），不碰 5 秒限速的网页抓取。"""
+        row = self._profile_row(steamid)
+        if row is None or row["role"] == "target" or self._peek_fresh(steamid, "community"):
+            return
+        if self.clock() < self.paused_until:
+            return
+        for fn in (self._groups, self._wishlist, self._screenshots, self._artworks, self._guides, self._look):
+            try:
+                await fn(self._profile_row(steamid))
+            except RateLimited as exc:
+                self._pause_steam(exc)
+                break
+            except SteamError as exc:
+                log.info("按需读取 %s 社区数据失败：%s", steamid, exc)
+        self._peek_set(f"peek:community:{steamid}", str(self.clock()))
+
+    def _web_done(self, steamid: str) -> dict[str, float]:
+        try:
+            data = json.loads(self._peek_get(f"peek:webdone:{steamid}") or "{}")
+        except ValueError:
+            return {}
+        return data if isinstance(data, dict) else {}
+
+    def _web_pending(self, steamid: str) -> list[str]:
+        if self.community is None or self._profile_row(steamid) is None:
+            return []
+        done, now = self._web_done(steamid), self.clock()
+        return [s for s in self.WEB_STEPS if not (isinstance(done.get(s), (int, float)) and now - done[s] < self.WEB_TTL)]
+
+    async def _peek_community_web(self, steamid: str) -> None:
+        """每次最多推进一个社区网页步骤（共享 5 秒间隔与锁），避免一次请求被几十个群组拖成几分钟。"""
+        row = self._profile_row(steamid)
+        if row is None or row["role"] == "target" or self.community is None:
+            return
+        pending = self._web_pending(steamid)
+        if not pending:
+            return
+        step = pending[0]
+        done = self._web_done(steamid)
+        if self.clock() < self.community_paused_until:
+            return
+        try:
+            if step == "details":
+                self._save_details(self._profile_row(steamid), await self.community.details(steamid))
+            elif step == "comment":
+                page = await self.community.comments(steamid)
+                with transaction(self.con):
+                    if self._exists(steamid):
+                        self._sync_items(steamid, "comment", page)
+            elif step == "review":
+                page = await self.community.reviews(steamid)
+                with transaction(self.con):
+                    if self._exists(steamid):
+                        self._sync_items(steamid, "review", page)
+            elif step == "aliases":
+                names = await self.community.aliases(steamid)
+                self.con.execute("UPDATE profiles SET aliases = ? WHERE steamid = ?",
+                                 (json.dumps([n for n in names if n != row["name"]], ensure_ascii=False), steamid))
+            else:
+                tried = list(done.get("tried") or [])
+                missing = [r[0] for r in self.con.execute(
+                    "SELECT item_id FROM items WHERE steamid = ? AND kind = 'group' "
+                    "AND item_id NOT IN (SELECT gid FROM groups) ORDER BY item_id", (steamid,),
+                )]
+                for gid in [g for g in missing if g not in tried][:2]:
+                    try:
+                        g = await self.community.group(gid)
+                    except CommunityBlocked:
+                        raise
+                    except CommunityError:
+                        g = None
+                    if g:
+                        self.con.execute("INSERT OR REPLACE INTO groups VALUES (?, ?, ?, ?)",
+                                         (gid, g["name"], g["url"], g["avatar"]))
+                    tried.append(gid)
+                done["tried"] = tried
+        except CommunityBlocked as exc:
+            self.community_paused_until = self.clock() + 3600
+            self.con.execute("INSERT OR REPLACE INTO pauses VALUES ('community', ?)", (self.community_paused_until,))
+            log.warning("%s，社区采集暂停一小时", exc)
+            return
+        except CommunityError as exc:
+            # 单页格式异常跳过这一项（TTL 后再重试），避免卡住后面的项目
+            log.info("按需读取社区 %s 失败：%s", step, exc)
+        if step == "group_names":
+            untried = self.con.execute(
+                "SELECT COUNT(*) FROM items WHERE steamid = ? AND kind = 'group' "
+                "AND item_id NOT IN (SELECT gid FROM groups) AND item_id NOT IN (SELECT value FROM json_each(?))",
+                (steamid, json.dumps(done.get("tried") or [])),
+            ).fetchone()[0]
+            if untried == 0:
+                done["group_names"] = self.clock()
+                done["tried"] = []
+        else:
+            done[step] = self.clock()
+        self._peek_set(f"peek:webdone:{steamid}", json.dumps(done))
 
     # ---- 常驻 ------------------------------------------------------------
     async def run(self) -> None:
