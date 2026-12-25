@@ -36,6 +36,22 @@ def test_graph_only_links_between_friends(web, world):  # noqa: F811
     assert web.get(f"/api/targets/{f[0]}/graph").status_code == 400
 
 
+def test_mutual_friend_counts_match_graph(web, world):  # noqa: F811
+    c, f = web.collector, [sid(i) for i in range(1, 5)]
+    # f[0] 只列了目标；f[1] 好友列表未公开；f[2] 把 f[0]、f[1] 都列了好友（f[3] 不在监控名单里，不收集）
+    world.friends = {A: f[:3], f[0]: [A], f[1]: None, f[2]: [A, f[0], f[1], f[3]]}
+    c.add_target(A)
+    go(c, world, 1900)
+    edges = web.get(f"/api/targets/{A}/graph").json()["edges"]
+    assert edges == [[f[0], f[2]], [f[1], f[2]]]
+    rows = {r["steamid"]: r for r in web.get(f"/api/profiles/{A}/friends").json()}
+    assert {s: rows[s]["mutual"] for s in f[:3]} == {f[0]: 1, f[1]: 1, f[2]: 2}  # 列表里的数就是图上每个人的连线数
+    assert (rows[f[0]]["friends_public"], rows[f[1]]["friends_public"]) == (1, 0)
+    # 打开非目标 f[2] 的资料页：共同好友也按双向连线算（f[1] 列表未公开，但 f[2] 和 f[0] 都列了它）
+    seen = {r["steamid"]: r["mutual"] for r in web.get(f"/api/profiles/{f[2]}/friends").json()}
+    assert seen == {A: 2, f[0]: 1, f[1]: 1}
+
+
 def test_stats_split_days_by_timezone():
     con = db.connect(":memory:")
     now = 1_800_000_000.0  # 2027-01-15 16:00 上海

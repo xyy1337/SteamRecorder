@@ -59,3 +59,13 @@ export function statusText(p, now) {
 }
 export const statusColor = (p) => ({ game: 'text-game', online: 'text-online' })[p.status] ?? 'text-muted-foreground';
 export const TIERS = { very_likely: '很可能', likely: '可能', clue: '线索' };
+
+/** 共同好友：好友列表未公开时，仍可能有从其他人好友列表里看到的连线，所以有数就先显示数字。 */
+export function mutualLabel(f, unknown = '–') {
+    if (f.mutual) return String(f.mutual);
+    if (f.friends_public === 0) return t('未公开');
+    return f.friends_public ? '0' : unknown;
+}
+
+export const mutualHint = (f) => (f.friends_public === 0 && f.mutual
+    ? t('对方好友列表未公开，仅统计从其他人好友列表里看到的共同好友') : undefined);

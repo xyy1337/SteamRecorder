@@ -158,6 +158,7 @@
   "密码": "Password",
   "密码不对": "Wrong password",
   "密码已修改，其他设备需要重新登录": "Password changed. Other devices need to log in again.",
+  "对方好友列表未公开，仅统计从其他人好友列表里看到的共同好友": "Their friend list is private; only mutual friends visible from other friend lists are counted",
   "对方把 Leetify 资料设为私密，只能看到部分数据。": "They set their Leetify profile to private, so only some data is visible.",
   "对方没有公开游戏时长。": "Playtime is private.",
   "导出全部数据": "Export all data",

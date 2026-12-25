@@ -21,7 +21,7 @@ Self-hosted recorder for Steam public activity and CS2 match data. Run it on you
   - **Very likely**: seen in the same lobby or on the same game server;
   - **Likely**: playing the same game with at least 12 minutes of overlap and start/stop times within 15 minutes;
   - **Weak**: at least 12 minutes of overlap in the same game, but start/stop times more than 15 minutes apart (expand to see the overlap of each span; not counted toward time together). Estimated hidden-play spans are excluded; durations sum only actual overlap intervals (no break gaps) and the per-person total counts only "Very likely" and "Likely" spans.
-- **Friend graph**: see which friends know each other, and add notes and tags.
+- **Friend graph**: see which friends know each other, and add notes and tags. The mutual friend count in the friend list matches each person's edge count in the graph; even when a friend's own list is private, mutual friends visible from other public friend lists are still counted.
 - **Stats**: daily playtime charts over 7, 30, or 90 days, most played games (including estimated hidden play), all-time Steam playtime, and comparison with friends.
 - **Other sites**: one-click links to CSRep, CSStats, Leetify, FACEIT Finder, and more.
 - **Multiple targets and data management**: track several targets and switch from the top-left switcher; targets keep recording in the background. Automatic daily backups (7 kept), SQLite export without passwords or keys, and configurable retention for detailed history.

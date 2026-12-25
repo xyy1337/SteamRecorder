@@ -20,7 +20,7 @@
     import { Skeleton } from '@/components/ui/skeleton';
     import { TabsUnderline } from '@/components/ui/tabs';
     import { api } from '@/lib/api';
-    import { clock, dateTime, day, dayLabel, duration, statusColor, statusText, TIERS } from '@/lib/format';
+    import { clock, dateTime, day, dayLabel, duration, mutualHint, mutualLabel, statusColor, statusText, TIERS } from '@/lib/format';
     import { gameColors } from '@/lib/palette';
     import { useStore } from '@/store';
 
@@ -246,7 +246,7 @@
                         <tr v-for="f in lists.friends" :key="f.steamid" class="border-b last:border-b-0">
                             <td class="py-2"><RouterLink :to="`/u/${f.steamid}`" class="flex items-center gap-3 hover:underline"><Person :person="f" size="size-8" /><span class="break-all">{{ f.name ?? f.steamid }}</span><Badge v-if="f.removed_at" variant="outline">{{ t('已不是好友') }}</Badge></RouterLink></td>
                             <td class="text-muted-foreground">{{ f.since ? day(f.since) : t('未知') }}</td>
-                            <td class="text-right">{{ f.friends_public ? f.mutual : f.friends_public === 0 ? t('未公开') : t('读取中') }}</td>
+                            <td class="text-right" :title="mutualHint(f)">{{ mutualLabel(f, t('读取中')) }}</td>
                         </tr>
                     </tbody>
                 </table>

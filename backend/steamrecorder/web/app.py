@@ -17,6 +17,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from .. import config, db
+from ..analysis.relations import mutual_counts
 from ..analysis.stats import play_stats
 from ..analysis.store import hidden_play, partners, presence
 from ..collector.engine import Collector
@@ -387,11 +388,11 @@ def create_app(collector: Collector, auth: Auth, *, collect: bool = True, dist: 
     async def friends(steamid: str) -> list[dict[str, Any]]:
         await ensure_viewable(steamid)
         played = {p["steamid"]: p for p in together(steamid)}
-        return [{**dict(r), "tags": json.loads(r["tags"]), "together": round(played[r["steamid"]]["seconds"]) if r["steamid"] in played else 0,
+        mutual = mutual_counts(con, steamid)
+        return [{**dict(r), "tags": json.loads(r["tags"]), "mutual": mutual.get(r["steamid"], 0),
+                 "together": round(played[r["steamid"]]["seconds"]) if r["steamid"] in played else 0,
                  "tier": played[r["steamid"]]["tier"] if r["steamid"] in played else None} for r in con.execute(
-            """SELECT e.friend AS steamid, p.name, p.avatar, e.since, e.removed_at, p.friends_public, p.tags, p.note,
-                 (SELECT COUNT(*) FROM friend_edges x JOIN friend_edges y ON y.steamid = ?1 AND y.friend = x.friend AND y.removed_at IS NULL
-                  WHERE x.steamid = e.friend AND x.removed_at IS NULL) AS mutual
+            """SELECT e.friend AS steamid, p.name, p.avatar, e.since, e.removed_at, p.friends_public, p.tags, p.note
                FROM friend_edges e JOIN profiles p ON p.steamid = e.friend WHERE e.steamid = ?1
                ORDER BY e.removed_at IS NOT NULL, e.since DESC""", (steamid,))]
 

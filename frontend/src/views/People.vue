@@ -6,7 +6,7 @@
     import { Input } from '@/components/ui/input';
     import { Skeleton } from '@/components/ui/skeleton';
     import { api } from '@/lib/api';
-    import { day, duration, statusColor, statusText } from '@/lib/format';
+    import { day, duration, mutualHint, mutualLabel, statusColor, statusText } from '@/lib/format';
     import { t } from '@/lib/i18n';
     import { useStore } from '@/store';
 
@@ -79,7 +79,7 @@
                         </RouterLink>
                     </td>
                     <td class="text-right whitespace-nowrap">{{ f.together && f.tier !== 'clue' ? duration(f.together) : '–' }}</td>
-                    <td class="hidden text-right sm:table-cell">{{ f.friends_public ? f.mutual : f.friends_public === 0 ? t('未公开') : '–' }}</td>
+                    <td class="hidden text-right sm:table-cell" :title="mutualHint(f)">{{ mutualLabel(f) }}</td>
                     <td class="text-muted-foreground hidden pl-6 text-right whitespace-nowrap sm:table-cell">{{ f.since ? day(f.since) : '–' }}</td>
                 </tr>
             </tbody>
