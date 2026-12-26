@@ -225,7 +225,7 @@
                     <li v-for="p in partners" :key="p.steamid">
                         <details class="group py-2.5">
                             <summary class="flex cursor-pointer items-center gap-3">
-                                <Person :person="p" /><span class="min-w-0 flex-1 truncate font-medium">{{ p.name }}</span>
+                                <RouterLink :to="`/u/${p.steamid}`" class="flex min-w-0 flex-1 items-center gap-3 hover:underline" @click.stop><Person :person="p" /><span class="min-w-0 flex-1 truncate font-medium">{{ p.name }}</span></RouterLink>
                                 <Badge :variant="p.tier === 'clue' ? 'outline' : 'secondary'">{{ t(TIERS[p.tier]) }}</Badge><span v-if="p.tier !== 'clue'" class="whitespace-nowrap">{{ duration(p.seconds) }}</span>
                             </summary>
                             <ul class="text-muted-foreground mt-2 space-y-1 pl-12">
