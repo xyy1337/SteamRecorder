@@ -107,3 +107,63 @@ def test_discord_settings_api_requires_login(web):  # noqa: F811
     saved = web.put("/api/discord", json={"online": False, "quiet_start": "23:00", "quiet_end": "08:00"}, headers=H)
     assert saved.status_code == 200
     assert saved.json()["online"] is False
+
+
+def test_discord_settings_route_with_frontend_dist(world, tmp_path):  # noqa: F811
+    from fastapi.testclient import TestClient
+    from steamrecorder.web.app import create_app
+    from steamrecorder.web.auth import Auth
+
+    c = make(world)
+    dist = tmp_path / "dist"
+    (dist / "assets").mkdir(parents=True)
+    (dist / "index.html").write_text("<html>app</html>")
+    client = TestClient(create_app(c, Auth(c.con, tmp_path), collect=False, dist=dist))
+    client.password = (tmp_path / "initial_password.txt").read_text().strip()
+    login(client)
+    resp = client.get("/api/discord")
+    assert resp.status_code == 200
+    assert resp.json()["invite"].startswith("https://discord.com/oauth2/authorize?client_id=1586717400374583432")
+
+
+def test_daily_report_uses_previous_calendar_day(world):  # noqa: F811
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    from steamrecorder.discord_bot import daily_text
+
+    c = make(world)
+    c.add_target(A)
+    settings = load_settings(c.con)
+    settings["timezone"] = "Asia/Singapore"
+    tz = ZoneInfo("Asia/Singapore")
+    now = datetime(2026, 12, 27, 9, 0, tzinfo=tz).timestamp()
+    text = daily_text(c.con, settings, now)
+    assert "2026-12-26" in text
+    assert "今天" not in text
+
+
+def test_split_message_keeps_all_text():
+    from steamrecorder.discord_bot import split_message
+
+    text = "\n".join(f"line-{i}-" + "x" * 80 for i in range(40))
+    chunks = split_message(text, 200)
+    assert len(chunks) > 1
+    assert all(len(chunk) <= 200 for chunk in chunks)
+    assert "\n".join(chunks) == text
+
+
+def test_old_cs2_history_is_marked_past(world):  # noqa: F811
+    c = make(world)
+    c.add_target(A)
+    c.con.execute(
+        "INSERT INTO events (steamid, kind, at, data) VALUES (?, 'cs2', ?, ?)",
+        (A, world.now - 86400, json.dumps({"match_id": "old", "past": True, "map": "de_dust2"})),
+    )
+    settings = load_settings(c.con)
+    assert collect_new(c.con, settings) == []
+    c.con.execute(
+        "INSERT INTO events (steamid, kind, at, data) VALUES (?, 'cs2', ?, ?)",
+        (A, world.now - 90000, json.dumps({"match_id": "older", "past": True})),
+    )
+    assert collect_new(c.con, settings) == []

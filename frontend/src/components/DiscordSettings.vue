@@ -54,7 +54,7 @@
         <h2 class="mb-3 text-base font-semibold">Discord</h2>
         <p class="text-muted-foreground mb-3">{{ t('使用前需要先在 Discord 里用 /login 输入和网页一样的密码。通知只会私信已登录的用户。') }}</p>
         <p class="mb-3"><a :href="data.invite" class="underline" target="_blank" rel="noreferrer">{{ t('邀请机器人') }}</a></p>
-        <p class="mb-3">{{ data.configured ? (data.connected ? t('机器人已连接') : t('已配置 Token，重启后连接')) : t('还没有配置 Bot Token') }}</p>
+        <p class="mb-3">{{ data.configured ? (data.connected ? t('机器人已连接') : t('已配置 Token，尚未连接')) : t('还没有配置 Bot Token') }}</p>
         <label v-if="!data.token_from_env" class="mb-3 block">
             <span class="text-muted-foreground mb-1 block text-sm">{{ t('Bot Token') }}</span>
             <Input v-model="token" type="password" autocomplete="off" :placeholder="data.configured ? t('留空则不更改') : ''" />

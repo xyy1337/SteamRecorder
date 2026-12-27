@@ -65,6 +65,7 @@ def create_app(collector: Collector, auth: Auth, *, collect: bool = True, dist: 
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         bot = DiscordService(collector, auth)
         app.state.discord = bot
+        bot.autostart = collect
         if collect:
             await bot.start()
         try:
@@ -491,22 +492,6 @@ def create_app(collector: Collector, auth: Auth, *, collect: bool = True, dist: 
 
     extras.register(app, collector, profile_or_404, together)
 
-    # ---- 前端 ----
-    if dist.is_dir():
-        app.mount("/assets", StaticFiles(directory=dist / "assets"))
-
-        root = dist.resolve()
-
-        @app.get("/{path:path}")
-        async def spa(path: str) -> Response:
-            if path.startswith("api/"):
-                raise HTTPException(404)
-            candidate = (dist / path).resolve()
-            if candidate.parent == root and candidate.is_file() and candidate.name != "index.html":
-                return FileResponse(candidate)
-            return FileResponse(dist / "index.html")
-
-
     @app.get("/api/discord")
     async def discord_settings() -> dict[str, Any]:
         data = load_settings(con)
@@ -531,7 +516,11 @@ def create_app(collector: Collector, auth: Auth, *, collect: bool = True, dist: 
             token = str(body.get("token") or "").strip()
             if len(token) > 200:
                 raise HTTPException(400, "Token 太长")
+            before = read_token(collector.cfg.data_dir)
             save_token(collector.cfg.data_dir, token)
+            bot = getattr(app.state, "discord", None)
+            if bot is not None and before != read_token(collector.cfg.data_dir) and getattr(bot, "autostart", False):
+                await bot.restart()
         return await discord_settings()
 
     @app.post("/api/discord/test")
@@ -546,6 +535,22 @@ def create_app(collector: Collector, auth: Auth, *, collect: bool = True, dist: 
         if sent == 0:
             raise HTTPException(400, "还没有已登录的 Discord 用户")
         return {"sent": sent}
+
+    # ---- 前端 ----
+    if dist.is_dir():
+        app.mount("/assets", StaticFiles(directory=dist / "assets"))
+
+        root = dist.resolve()
+
+        @app.get("/{path:path}")
+        async def spa(path: str) -> Response:
+            if path.startswith("api/"):
+                raise HTTPException(404)
+            candidate = (dist / path).resolve()
+            if candidate.parent == root and candidate.is_file() and candidate.name != "index.html":
+                return FileResponse(candidate)
+            return FileResponse(dist / "index.html")
+
 
     return app
 

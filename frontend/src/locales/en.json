@@ -437,7 +437,6 @@
   "使用前需要先在 Discord 里用 /login 输入和网页一样的密码。通知只会私信已登录的用户。": "Before use, log in on Discord with /login and the same password as the website. Notifications are sent only as direct messages to logged-in users.",
   "邀请机器人": "Invite the bot",
   "机器人已连接": "The bot is connected",
-  "已配置 Token，重启后连接": "Token saved. Restart to connect.",
   "还没有配置 Bot Token": "No bot token configured yet",
   "留空则不更改": "Leave blank to keep the current token",
   "Token 写在服务器的 .env 里。": "The token is set in the server .env file.",
@@ -452,5 +451,6 @@
   "Token 太长": "Token is too long",
   "测试消息发送失败": "Could not send the test message",
   "还没有已登录的 Discord 用户": "No Discord user is logged in yet",
-  "还没有配置 Discord Bot Token": "Discord bot token is not configured yet"
+  "还没有配置 Discord Bot Token": "Discord bot token is not configured yet",
+  "已配置 Token，尚未连接": "Token saved, not connected yet"
 }

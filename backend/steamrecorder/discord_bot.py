@@ -283,6 +283,29 @@ def _duration(seconds: float) -> str:
     return f"{minutes} 分钟"
 
 
+
+def split_message(text: str, limit: int = 1900) -> list[str]:
+    """按行拆成多条，单行过长时再切开，不丢内容。"""
+    chunks: list[str] = []
+    current = ""
+    for line in (text or "").split("\n"):
+        while len(line) > limit:
+            if current:
+                chunks.append(current)
+                current = ""
+            chunks.append(line[:limit])
+            line = line[limit:]
+        if not current:
+            current = line
+        elif len(current) + 1 + len(line) <= limit:
+            current += "\n" + line
+        else:
+            chunks.append(current)
+            current = line
+    if current or not chunks:
+        chunks.append(current)
+    return chunks
+
 def status_text(con) -> str:
     rows = con.execute(
         "SELECT steamid, name, role FROM profiles WHERE role = 'target' ORDER BY name"
@@ -363,8 +386,37 @@ def cs2_text(con, settings: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def previous_day_end(settings: dict[str, Any], now: float) -> float:
+    local = datetime.fromtimestamp(now, zone_of(settings))
+    midnight = local.replace(hour=0, minute=0, second=0, microsecond=0)
+    return midnight.timestamp() - 1
+
+
 def daily_text(con, settings: dict[str, Any], now: float | None = None) -> str:
-    return "每日报告\n" + today_text(con, settings, now) + "\n\n" + together_text(con, now)
+    """前一个完整自然日的游玩和可能一起玩的人。"""
+    now = time.time() if now is None else now
+    end = previous_day_end(settings, now)
+    tz = zone_of(settings)
+    day = datetime.fromtimestamp(end, tz).strftime("%Y-%m-%d")
+    targets = con.execute("SELECT steamid, name FROM profiles WHERE role = 'target' ORDER BY name").fetchall()
+    if not targets:
+        return f"每日报告 {day}\n还没有监控目标。"
+    blocks = [f"每日报告 {day}"]
+    for p in targets:
+        stats = play_stats(con, p["steamid"], end, 1, tz)
+        games = stats["games"]
+        total = sum(g["seconds"] for g in games)
+        title = p["name"] or p["steamid"]
+        if not games:
+            blocks.append(f"{title}：这一天没有记录到游玩。")
+        else:
+            parts = [f"{g['name']} {_duration(g['seconds'])}" + ("（含推断离线）" if g.get("hidden") else "") for g in games[:8]]
+            blocks.append(f"{title}：{_duration(total)}\n" + "\n".join(parts))
+        people = [x for x in partners(con, p["steamid"], end - 86400 + 1, end) if x.get("tier") != "clue"]
+        if people:
+            lines = [f"{x['name'] or x['steamid']} {_duration(x['seconds'])}" for x in people[:10]]
+            blocks.append(f"{title} 可能一起玩：\n" + "\n".join(lines))
+    return "\n\n".join(blocks)
 
 
 def daily_due(con, settings: dict[str, Any], now: float) -> bool:
@@ -391,6 +443,7 @@ class DiscordService:
         self.task: asyncio.Task | None = None
         self.last_event_at = 0.0
         self.ready = False
+        self.autostart = False
 
     def token(self) -> str:
         return read_token(self.collector.cfg.data_dir)
@@ -399,7 +452,17 @@ class DiscordService:
         if not self.token():
             log.info("未配置 Discord Bot Token，机器人未启动")
             return
+        if self.task is not None and not self.task.done():
+            return
         self.task = asyncio.create_task(self._run(), name="discord-bot")
+
+    async def restart(self) -> None:
+        """只重启 Discord 机器人，不动采集。"""
+        await self.stop()
+        self.client = None
+        self.task = None
+        self.ready = False
+        await self.start()
 
     async def stop(self) -> None:
         if self.client is not None:
@@ -468,45 +531,66 @@ class DiscordService:
             await interaction.response.send_message("请先使用 /login 输入网页密码。", ephemeral=True)
             return False
 
+        @app_commands.allowed_installs(guilds=True, users=True)
+        @app_commands.allowed_contexts(guilds=True, dms=True, private_channels=True)
         @bot.tree.command(name="login", description="用网页密码登录")
         async def login(interaction: discord.Interaction) -> None:
             await interaction.response.send_modal(LoginModal())
 
+        @app_commands.allowed_installs(guilds=True, users=True)
+        @app_commands.allowed_contexts(guilds=True, dms=True, private_channels=True)
         @bot.tree.command(name="logout", description="退出 Discord 登录")
         async def logout(interaction: discord.Interaction) -> None:
             service.discord_auth.logout(str(interaction.user.id))
             await interaction.response.send_message("已退出登录。", ephemeral=True)
 
+        @app_commands.allowed_installs(guilds=True, users=True)
+        @app_commands.allowed_contexts(guilds=True, dms=True, private_channels=True)
         @bot.tree.command(name="status", description="查看监控目标当前状态")
         async def status(interaction: discord.Interaction) -> None:
             if not await guard(interaction):
                 return
-            await interaction.response.send_message(status_text(service.con), ephemeral=True)
+            await service.reply(interaction, status_text(service.con))
 
+        @app_commands.allowed_installs(guilds=True, users=True)
+        @app_commands.allowed_contexts(guilds=True, dms=True, private_channels=True)
         @bot.tree.command(name="today", description="查看今天的游玩记录")
         async def today(interaction: discord.Interaction) -> None:
             if not await guard(interaction):
                 return
-            await interaction.response.send_message(today_text(service.con, load_settings(service.con))[:1900], ephemeral=True)
+            await service.reply(interaction, today_text(service.con, load_settings(service.con)))
 
+        @app_commands.allowed_installs(guilds=True, users=True)
+        @app_commands.allowed_contexts(guilds=True, dms=True, private_channels=True)
         @bot.tree.command(name="together", description="查看最近 30 天可能一起玩的人")
         async def together(interaction: discord.Interaction) -> None:
             if not await guard(interaction):
                 return
-            await interaction.response.send_message(together_text(service.con)[:1900], ephemeral=True)
+            await service.reply(interaction, together_text(service.con))
 
+        @app_commands.allowed_installs(guilds=True, users=True)
+        @app_commands.allowed_contexts(guilds=True, dms=True, private_channels=True)
         @bot.tree.command(name="cs2", description="查看最近的 CS2 比赛")
         async def cs2(interaction: discord.Interaction) -> None:
             if not await guard(interaction):
                 return
-            await interaction.response.send_message(cs2_text(service.con, load_settings(service.con))[:1900], ephemeral=True)
+            await service.reply(interaction, cs2_text(service.con, load_settings(service.con)))
 
         async def friend_choices(interaction: discord.Interaction, current: str):
             if not service.discord_auth.authenticated(str(interaction.user.id)):
                 return []
-            rows = service.con.execute(
-                "SELECT steamid, name FROM profiles WHERE role = 'friend' AND active = 1 ORDER BY name LIMIT 25"
-            ).fetchall()
+            q = (current or "").strip()
+            if q:
+                rows = service.con.execute(
+                    """SELECT steamid, name FROM profiles WHERE role = 'friend' AND active = 1
+                       AND (LOWER(COALESCE(name, '')) LIKE ? OR steamid LIKE ?)
+                       ORDER BY name LIMIT 25""",
+                    (f"%{q.lower()}%", f"%{q}%"),
+                ).fetchall()
+            else:
+                rows = service.con.execute(
+                    "SELECT steamid, name FROM profiles WHERE role = 'friend' AND active = 1 ORDER BY name LIMIT 25"
+                ).fetchall()
             q = (current or "").lower()
             out = []
             for r in rows:
@@ -516,6 +600,8 @@ class DiscordService:
                 out.append(app_commands.Choice(name=label[:100], value=r["steamid"]))
             return out[:25]
 
+        @app_commands.allowed_installs(guilds=True, users=True)
+        @app_commands.allowed_contexts(guilds=True, dms=True, private_channels=True)
         @bot.tree.command(name="subscribe", description="接收某个好友的上线和游戏通知")
         @app_commands.describe(friend="好友")
         @app_commands.autocomplete(friend=friend_choices)
@@ -529,6 +615,8 @@ class DiscordService:
             service.con.execute("INSERT OR IGNORE INTO discord_friends (steamid) VALUES (?)", (friend,))
             await interaction.response.send_message(f"已订阅 {row['name'] or friend}。", ephemeral=True)
 
+        @app_commands.allowed_installs(guilds=True, users=True)
+        @app_commands.allowed_contexts(guilds=True, dms=True, private_channels=True)
         @bot.tree.command(name="unsubscribe", description="停止某个好友的通知")
         @app_commands.describe(friend="好友")
         @app_commands.autocomplete(friend=friend_choices)
@@ -545,15 +633,50 @@ class DiscordService:
             notify.cancel()
             service.ready = False
 
+
+    async def reply(self, interaction, text: str) -> None:
+        chunks = split_message(text)
+        await interaction.response.send_message(chunks[0], ephemeral=True)
+        for chunk in chunks[1:]:
+            await interaction.followup.send(chunk, ephemeral=True)
+
     async def send_dm(self, text: str) -> int:
         if self.client is None or not self.ready:
             raise RuntimeError("Discord 机器人还没连接")
+        chunks = split_message(text)
         sent = 0
         for user_id in self.discord_auth.recipients():
             user = await self.client.fetch_user(int(user_id))
-            await user.send(text[:1900])
+            for chunk in chunks:
+                await user.send(chunk)
             sent += 1
         return sent
+
+    async def deliver_pending(self, text: str) -> bool:
+        """发给尚未收到这一批的已登录用户。全部成功才算完成。"""
+        recipients = self.discord_auth.recipients()
+        if not recipients:
+            return True
+        delivered = set(json.loads(get_setting(self.con, "discord_delivered", "[]") or "[]"))
+        chunks = split_message(text)
+        ok = True
+        for user_id in recipients:
+            if user_id in delivered:
+                continue
+            try:
+                user = await self.client.fetch_user(int(user_id))
+                for chunk in chunks:
+                    await user.send(chunk)
+            except Exception:
+                log.exception("Discord 私信发送失败")
+                ok = False
+                continue
+            delivered.add(user_id)
+            set_setting(self.con, "discord_delivered", json.dumps(sorted(delivered)))
+        if ok and all(uid in delivered for uid in recipients):
+            set_setting(self.con, "discord_delivered", "[]")
+            return True
+        return False
 
     async def _notify_loop(self) -> None:
         while True:
@@ -573,10 +696,26 @@ class DiscordService:
         now = time.time()
         lines = collect_new(self.con, settings)
         pending = pending_lines(self.con)
+        recipients = self.discord_auth.recipients()
+        if not recipients:
+            # 没人登录时不堆积，避免之后登录收到一大段旧通知。
+            if lines or pending:
+                set_pending(self.con, [])
+                set_setting(self.con, "discord_delivered", "[]")
+                set_setting(self.con, "discord_next", "[]")
+            if daily_due(self.con, settings, now):
+                mark_daily(self.con, settings, now)
+            return
+        delivered = json.loads(get_setting(self.con, "discord_delivered", "[]") or "[]")
         if lines:
-            pending.extend(lines)
-            self.last_event_at = now
-            set_pending(self.con, pending)
+            if delivered:
+                later = json.loads(get_setting(self.con, "discord_next", "[]") or "[]")
+                later.extend(lines)
+                set_setting(self.con, "discord_next", json.dumps(later, ensure_ascii=False))
+            else:
+                pending.extend(lines)
+                self.last_event_at = now
+                set_pending(self.con, pending)
         if daily_due(self.con, settings, now) and not in_quiet(settings, now):
             pending.append(daily_text(self.con, settings, now))
             mark_daily(self.con, settings, now)
@@ -591,9 +730,7 @@ class DiscordService:
         if not self.ready:
             return
         text = "\n".join(pending)
-        try:
-            await self.send_dm(text)
-        except Exception:
-            log.exception("Discord 私信发送失败")
-            return
-        set_pending(self.con, [])
+        if await self.deliver_pending(text):
+            later = json.loads(get_setting(self.con, "discord_next", "[]") or "[]")
+            set_pending(self.con, later if isinstance(later, list) else [])
+            set_setting(self.con, "discord_next", "[]")
