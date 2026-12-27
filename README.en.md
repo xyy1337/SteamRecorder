@@ -96,13 +96,60 @@ uv run steamrecorder serve           # Collector + web UI: http://127.0.0.1:8890
 
 ## Discord bot
 
-The bot runs inside the existing SteamRecorder container and only reads data already stored. It does not make extra Steam requests. It stays off when no bot token is configured.
+The bot runs inside the existing SteamRecorder container and only reads data already stored. It does not make extra Steam requests. It stays off when no bot token is configured. In servers, direct messages, and private channels it uses slash commands, not text prefix commands.
 
-1. Invite it with this link. Permissions are 0, and the scopes are `bot` and `applications.commands`:
+### Create an application and invite the bot
+
+1. Open the [Discord Developer Portal](https://discord.com/developers/applications) and create an application.
+2. On the **Bot** page, reset and copy the bot token. Do not enable privileged intents (Presence Intent, Server Members Intent, Message Content Intent). The bot only uses the ordinary guilds intent.
+3. Under **OAuth2 → URL Generator**, select `bot` and `applications.commands`, leave bot permissions at 0, and use the generated link to add the bot to a server or install it on your account.
+4. The invite link in the web settings uses the application ID built into the code:
    https://discord.com/oauth2/authorize?client_id=1586717400374583432&permissions=0&scope=bot%20applications.commands
-2. Copy the bot token from the Discord developer portal. Do not enable privileged intents.
-3. Paste the token in the Discord section of the web settings, or set `DISCORD_BOT_TOKEN` in `.env`. Restart the container after saving.
-4. Use `/login` in Discord and enter the same password as the website in the private modal. Do not send the password in chat or as a command argument.
-5. Changing the website password immediately ends Discord logins. Use `/logout` to sign out.
+   If you created your own application, use the invite link generated for that application in step 3 instead.
 
-Commands: `/login`, `/logout`, `/status`, `/today`, `/together`, `/cs2`, `/subscribe`, `/unsubscribe`. Replies in servers are visible only to the person who used the command. Notifications are direct messages to logged-in users only.
+### Configure the token
+
+- Sign in to the website, paste the bot token in the Discord section of the settings, and save. The bot reloads after saving. You do not need to restart the container.
+- You can also set `DISCORD_BOT_TOKEN` in `.env`. `compose.yaml` already passes it into the container. The environment variable takes precedence over a token saved in the website, and while it is set the website cannot change the token. After changing `.env`, recreate the container, for example with `docker compose up -d`.
+- Do not commit the token or paste it into chat.
+
+### Log in and out
+
+Use `/login` in Discord and enter the same password as the website in the private modal. Do not send the password in chat or as a command argument. A wrong password is rejected. After too many attempts in a short time, wait 15 minutes before trying again.
+
+`/logout` signs out the current Discord account. Changing the website password immediately ends earlier Discord logins, and you need to use `/login` again. Until you log in, the other commands only reply that you must use `/login` and enter the website password.
+
+### Commands
+
+| Command | What it does |
+|---|---|
+| `/login` | Opens a private modal and logs in with the website password |
+| `/logout` | Signs out of Discord login |
+| `/status` | Shows whether each monitored target is online, offline, or in a game |
+| `/today` | Shows today's play time and games for each monitored target |
+| `/together` | Shows people who may have played together in the last 30 days, excluding clue-only records |
+| `/cs2` | Shows recent CS2 matches for the monitored targets |
+| `/subscribe` | Starts notifications for one recorded friend, with name autocomplete |
+| `/unsubscribe` | Stops notifications for one friend |
+
+Replies in servers are visible only to the person who used the command.
+
+### Direct-message notifications and quiet hours
+
+Notifications are direct messages to logged-in Discord users only. They are not posted in server channels. They can cover coming online, starting or switching games, new CS2 matches, inferred offline play, friend list changes, ban changes, and the daily report. Notification text is in Chinese.
+
+By default only monitored targets are included. A friend subscribed with `/subscribe` is included for every logged-in Discord user, not only for the person who subscribed.
+
+The Discord section of the web settings can turn notifications on or off, enable each kind, set the daily report hour (0–23), set quiet hours and the time zone, and send a test message. The test message goes only to logged-in users, and it cannot be sent if nobody is logged in.
+
+The daily report is sent after the configured hour. It covers the previous full calendar day: play records and people who may have played together. The default time zone is `Asia/Singapore`, and the default hour is 9.
+
+Quiet hours use a start and an end time, and they may cross midnight. If either time is empty, or the two times are the same, quiet hours are off. Notifications that arrive during quiet hours are held and sent by direct message after quiet hours end. A daily report that becomes due during quiet hours also waits until quiet hours end.
+
+Several notifications close together are combined and sent about 45 seconds after the last one. The first run only records the current position and does not send older history. While nobody is logged in, notifications from that period are not kept for later. Events that happen while notifications are turned off are not sent later either.
+
+### Limitations
+
+- Commands used in servers are slash commands. After they are synced to Discord, they may take a little while to appear in the client.
+- A direct message can be delivered only if the recipient allows direct messages. Failed sends are retried later.
+- A bot failure does not stop Steam collection.
