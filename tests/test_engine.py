@@ -536,3 +536,41 @@ def test_prune_keeps_leetify_and_no_duplicate_cs2_events(world):
     assert c.con.execute("SELECT COUNT(*) FROM leetify_matches").fetchone()[0] == 1
     go(c, world, 1000)
     assert count_events() == 1 and c.con.execute("SELECT COUNT(*) FROM leetify_matches").fetchone()[0] == 1
+
+
+def _ach_calls(c):
+    return c.con.execute(
+        "SELECT COALESCE(SUM(calls), 0) FROM api_usage WHERE method = 'GetPlayerAchievements'").fetchone()[0]
+
+
+def test_friend_offline_playtime_growth_fetches_achievements_bounded(world):
+    c = make(world)
+    c.add_target(A)
+    f = sid(1)
+    world.friends[A] = [f]
+    world.player(A)
+    world.player(f)  # 好友一直显示离线
+    world.games[A] = {730: 10}
+    world.games[f] = {730: 100, 570: 50, 440: 20}
+    go(c, world, 2 * 3600)
+    before = _ach_calls(c)
+    world.games[f] = {730: 160, 570: 90, 440: 50}  # 三款游戏时长增长
+    go(c, world, 3600)
+    fetched = _ach_calls(c) - before
+    assert 1 <= fetched <= 2  # 每次最多 2 款
+    assert c.con.execute("SELECT COUNT(*) FROM achievement_checks WHERE steamid = ?", (f,)).fetchone()[0] <= 2
+
+
+def test_friend_visible_play_does_not_fetch_achievements(world):
+    c = make(world)
+    c.add_target(A)
+    f = sid(1)
+    world.friends[A] = [f]
+    world.player(A)
+    world.player(f, personastate=1, gameid="730", gameextrainfo="G730")
+    world.games[A] = {730: 10}
+    world.games[f] = {730: 100}
+    go(c, world, 2 * 3600)
+    world.games[f] = {730: 160}
+    go(c, world, 3600)
+    assert c.con.execute("SELECT COUNT(*) FROM achievement_checks WHERE steamid = ?", (f,)).fetchone()[0] == 0

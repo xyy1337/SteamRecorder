@@ -1,15 +1,17 @@
 """从数据库取数据，交给纯函数做推断。"""
 from __future__ import annotations
 
+import json
 import sqlite3
 from dataclasses import replace
 from typing import Any
 
 from ..models import PresenceRow
-from .hidden import LAG, HiddenPlay, detect_hidden_play
+from .hidden import LAG, HiddenPlay, detect_hidden_play, merge
 from .together import Span, combine, game_intervals, lobby_spans, same_game_spans
 
 NEAR = 15 * 60  # 开始或结束相差在此以内，视为“一起进出”
+CS2 = "730"
 SQL_PRESENCE = "SELECT * FROM presence_spans WHERE steamid = ? AND ended_at > ? AND started_at < ? ORDER BY started_at"
 
 
@@ -35,7 +37,14 @@ def hidden_play(con: sqlite3.Connection, steamid: str, since: float, until: floa
     unlocks = [(f"{r['appid']}:{r['api']}", r["unlocked_at"]) for r in con.execute(
         "SELECT appid, api, unlocked_at FROM achievements WHERE steamid = ? AND unlocked_at BETWEEN ? AND ?", (steamid, lo, until))]
     played = [(f"{s['appid']}:{s['last_played']}", s["last_played"]) for s in samples if s["last_played"]]
-    found = detect_hidden_play(presence(con, steamid, lo, until), samples, checks, unlocks, played, names)
+    matches = []
+    for r in con.execute(
+        "SELECT finished_at, rounds_won, rounds_lost FROM leetify_matches WHERE steamid = ? AND finished_at > ? AND finished_at - 7200 < ?",
+        (steamid, lo, until),
+    ):
+        end = float(r["finished_at"])
+        matches.append((end - match_seconds(r["rounds_won"], r["rounds_lost"]), end))
+    found = detect_hidden_play(presence(con, steamid, lo, until), samples, checks, unlocks, played, names, matches)
     return [h for h in found if h.end > since]
 
 
@@ -58,6 +67,40 @@ def _clip(rows: list[PresenceRow], since: float, until: float) -> list[PresenceR
     return out
 
 
+def match_seconds(rounds_won: int | None, rounds_lost: int | None) -> float:
+    """Estimated CS2 match length from its rounds (same estimate as the CS teammates tab)."""
+    return max(600.0, ((rounds_won or 0) + (rounds_lost or 0)) * 105.0 + 240.0)
+
+
+def leetify_team_spans(con: sqlite3.Connection, a: str, b: str, since: float, until: float) -> list[Span]:
+    """CS2 matches in which `a` and `b` were on the same team, from either side's stored Leetify data.
+
+    Only the end time is stored, so the start is estimated from the round count.
+    """
+    spans: list[Span] = []
+    seen: set[str] = set()
+    for owner, mate in ((a, b), (b, a)):
+        for r in con.execute(
+            """SELECT match_id, finished_at, rounds_won, rounds_lost, teammates FROM leetify_matches
+               WHERE steamid = ? AND teammates IS NOT NULL AND finished_at > ? AND finished_at - 7200 < ?""",
+            (owner, since, until),
+        ):
+            if r["match_id"] in seen:
+                continue
+            try:
+                mates = json.loads(r["teammates"])
+            except (TypeError, ValueError):
+                continue
+            if not isinstance(mates, list) or not any(isinstance(m, dict) and str(m.get("id")) == mate for m in mates):
+                continue
+            seen.add(r["match_id"])
+            end = float(r["finished_at"])
+            start, end = max(end - match_seconds(r["rounds_won"], r["rounds_lost"]), since), min(end, until)
+            if end > start:
+                spans.append(Span(start, end, "Counter-Strike 2", "leetify", CS2, True))
+    return spans
+
+
 def partners(con: sqlite3.Connection, steamid: str, since: float, until: float) -> list[dict[str, Any]]:
     """可能一起玩的好友，每段都带依据等级。隐身推断的时段不参与。"""
     friends = con.execute(
@@ -73,20 +116,27 @@ def partners(con: sqlite3.Connection, steamid: str, since: float, until: float) 
             continue
         sightings.setdefault(r["steamid"], []).append({"steamid": r["steamid"], "lobby": r["lobby"], "server": r["server"],
                                                        "game": r["game_name"], "game_id": r["game_id"], "start": start, "end": end})
-    mine = _clip(presence(con, steamid, since, until), since, until)
-    my_games = game_intervals(mine)
+    # 会话区间用未裁剪的记录计算：窗口边界裁剪会把真实的开始/结束时间改成窗口边界，
+    # 让本来起止相差很大的“线索”看起来像一起进出而变成“可能”。重叠本身仍按裁剪后的记录计算。
+    mine_all = presence(con, steamid, since, until)
+    mine = _clip(mine_all, since, until)
+    my_games = game_intervals(mine_all)
     out = []
     for f in friends:
-        rows = _clip(presence(con, f["steamid"], since, until), since, until)
-        fg_games = game_intervals(rows)
+        rows_all = presence(con, f["steamid"], since, until)
+        rows = _clip(rows_all, since, until)
+        fg_games = game_intervals(rows_all)
         seen = sightings.get(steamid, []) + sightings.get(f["steamid"], [])
-        spans = combine(same_game_spans(mine, rows) + lobby_spans(seen, steamid, f["steamid"]))
+        team = leetify_team_spans(con, steamid, f["steamid"], since, until)
+        spans = combine(same_game_spans(mine, rows) + lobby_spans(seen, steamid, f["steamid"]) + team)
         if not spans:
             continue
-        items = [{"start": s.start, "end": s.end, "game": s.game,
+        items = [{"start": s.start, "end": s.end, "game": s.game, "estimated": s.estimated,
+                  "basis": s.basis,
                   "tier": _tier(s, my_games.get(s.game_id or "", []), fg_games.get(s.game_id or "", []))} for s in spans]
         best = min(items, key=lambda i: ("very_likely", "likely", "clue").index(i["tier"]))["tier"]
-        seconds = sum(s.seconds for s, i in zip(spans, items) if i["tier"] != "clue")
+        # 不同游戏的时段可能重叠，按时间并集计时长，避免重复计算
+        seconds = sum(e - b for b, e in merge((s.start, s.end) for s, i in zip(spans, items) if i["tier"] != "clue"))
         out.append({"steamid": f["steamid"], "name": f["name"], "avatar": f["avatar"], "tier": best,
                     "seconds": seconds, "spans": items[-50:][::-1]})
     return sorted(out, key=lambda p: (("very_likely", "likely", "clue").index(p["tier"]), -p["seconds"]))

@@ -26,8 +26,9 @@ class Span:
     start: float
     end: float
     game: str | None
-    basis: str  # lobby | server | game
+    basis: str  # lobby | server | game | leetify
     game_id: str | None = None
+    estimated: bool = False  # 起止时间由 Leetify 比赛结束时间和回合数估算
 
     @property
     def seconds(self) -> float:
@@ -35,7 +36,7 @@ class Span:
 
     @property
     def confirmed(self) -> bool:
-        return self.basis in ("lobby", "server")
+        return self.basis in ("lobby", "server", "leetify")
 
 
 def _same_game(a: Span, b: Span) -> bool:
@@ -95,8 +96,8 @@ def same_game_spans(rows_a: Sequence[PresenceRow], rows_b: Sequence[PresenceRow]
     return spans
 
 
-def combine(spans: Iterable[Span]) -> list[Span]:
-    """Merge only overlapping/touching stretches (never bridge gaps); confirmed sightings upgrade the basis."""
+def _merge_same_basis(spans: Iterable[Span]) -> list[Span]:
+    """Merge overlapping/touching stretches of one kind of evidence (never bridge gaps)."""
     out: list[Span] = []
     for s in sorted(spans, key=lambda x: (x.start, x.end)):
         last = out[-1] if out else None
@@ -104,8 +105,40 @@ def combine(spans: Iterable[Span]) -> list[Span]:
             last.end = max(last.end, s.end)
             last.game = last.game or s.game
             last.game_id = last.game_id or s.game_id
-            if s.confirmed and not last.confirmed:
-                last.basis = s.basis
+            last.estimated = last.estimated and s.estimated
         else:
-            out.append(Span(s.start, s.end, s.game, s.basis, s.game_id))
+            out.append(Span(s.start, s.end, s.game, s.basis, s.game_id, s.estimated))
     return out
+
+
+def _cut(span: Span, cuts: Sequence[Span]) -> list[Span]:
+    """Parts of `span` not covered by confirmed `cuts` of the same game."""
+    pieces: list[Span] = []
+    t = span.start
+    for c in sorted(cuts, key=lambda x: x.start):
+        if not _same_game(span, c) or c.end <= t or c.start >= span.end:
+            continue
+        if c.start > t:
+            pieces.append(Span(t, c.start, span.game, span.basis, span.game_id, span.estimated))
+        t = max(t, c.end)
+        if t >= span.end:
+            break
+    if t < span.end:
+        pieces.append(Span(t, span.end, span.game, span.basis, span.game_id, span.estimated))
+    return pieces
+
+
+def combine(spans: Iterable[Span]) -> list[Span]:
+    """Merge overlapping/touching stretches of the same kind (never bridge gaps).
+
+    Confirmed stretches (same lobby/server, or a Leetify match on the same team) keep only
+    their own time: the rest of a same-game overlap stays a separate, weaker span instead of
+    the whole overlap being labelled confirmed.
+    """
+    spans = list(spans)
+    confirmed = _merge_same_basis(s for s in spans if s.confirmed)
+    weak = _merge_same_basis(s for s in spans if not s.confirmed)
+    out = list(confirmed)
+    for w in weak:
+        out.extend(p for p in _cut(w, confirmed) if p.seconds > 0)
+    return sorted(out, key=lambda x: (x.start, x.end))

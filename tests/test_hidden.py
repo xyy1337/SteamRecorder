@@ -123,3 +123,33 @@ def test_session_running_across_checks_is_one_block():
     found = detect_hidden_play(rows, playtime, checks_every(0, 24))
     assert len(found) == 1
     assert 120 * 60 <= found[0].seconds <= 130 * 60
+
+
+def test_leetify_match_while_offline_is_hidden_play_placed_at_match_time():
+    rows = [row(1, 0, 0, 24)]
+    # 20:00–20:40 的比赛，结束于 20:40
+    found = detect_hidden_play(rows, [], [], matches=[(at(20), at(20 + 40 / 60))])
+    assert len(found) == 1
+    h = found[0]
+    assert h.appid == CS2 and h.evidence == {"leetify"} and h.strong
+    assert h.start == at(20) and h.end == at(20 + 40 / 60)
+
+
+def test_leetify_match_does_not_double_count_existing_hidden_play():
+    playtime = samples((0, 1000), (13, 1060), (20.5, 1090), (21, 1120), (21.5, 1150), (22, 1180))
+    base = detect_hidden_play(DAY, playtime, checks_every(0, 24))
+    assert len(base) == 1
+    # 比赛完全落在已推断的隐身时段内：只补充依据，不增加时长
+    inside = detect_hidden_play(DAY, playtime, checks_every(0, 24), matches=[(base[0].start + 600, base[0].start + 2400)])
+    assert len(inside) == 1 and "leetify" in inside[0].evidence
+    assert abs(inside[0].seconds - base[0].seconds) < 1
+    total = lambda hs: sum(h.seconds for h in hs)
+    assert total(inside) <= total(base) + 1
+
+
+def test_leetify_match_during_visible_play_or_untracked_time_is_not_hidden():
+    # 12:00–13:00 可见地玩 CS2
+    assert detect_hidden_play(DAY, [], [], matches=[(at(12.1), at(12.8))]) == []
+    # 采集中断期间是未知，不是离线
+    rows = [row(1, 0, 0, 18), row(2, 0, 23, 24)]
+    assert detect_hidden_play(rows, [], [], matches=[(at(19), at(20))]) == []

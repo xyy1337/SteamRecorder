@@ -11,6 +11,7 @@
   "Leetify API Key 不对或已失效": "The Leetify API key is invalid or expired",
   "Leetify API Key 格式不对": "That doesn't look like a Leetify API key",
   "Leetify 上没有这个玩家的数据，或者对方没有公开的 CS2 比赛记录。": "Leetify has no data for this player, or they have no public CS2 matches.",
+  "Leetify 同队比赛": "Leetify same-team match",
   "Leetify 评分": "Leetify rating",
   "Leetify 链接": "Leetify link",
   "Steam API Key 应该是 32 位字母和数字": "A Steam API key is 32 letters and digits",
@@ -182,6 +183,7 @@
   "平": "Tie",
   "开始": "Start",
   "开始使用 SteamRecorder": "Set up SteamRecorder",
+  "开始时间为估算": "start time estimated",
   "开始玩 {game}": "Started playing {game}",
   "当前密码": "Current password",
   "当前密码不对": "The current password is wrong",
@@ -420,7 +422,7 @@
   "正在补充社区内容…": "Loading more community content…",
   "正在补充队友比赛数据…": "Loading more teammate match data…",
   "这部分暂时没读到，点右边链接到 Steam 查看。": "This section could not be loaded yet. Use the link on the right to view it on Steam.",
-  "最近 30 天的推测（只算 Steam 好友）。“很可能”是同一房间或服务器；“可能”同游戏重叠至少 12 分钟且开始或结束相差 15 分钟内；“线索”同游戏重叠至少 12 分钟但起止相差超过 15 分钟。人物右侧时长只累计“很可能/可能”时段，不含线索。": "Estimates for the last 30 days (Steam friends only). “Very likely”: same lobby or server. “Likely”: same game with at least 12 minutes of overlap and start/end within 15 minutes. “Weak”: same game with at least 12 minutes of overlap but start and end more than 15 minutes apart. The duration beside a name sums only “Very likely” and “Likely” time, excluding weak matches.",
+  "最近 30 天的推测（只算 Steam 好友）。“很可能”是同一房间或服务器，或 Leetify 记录的 CS2 同队比赛；“可能”同游戏重叠至少 12 分钟且开始或结束相差 15 分钟内；“线索”同游戏重叠至少 12 分钟但起止相差超过 15 分钟。人物右侧时长只累计“很可能/可能”时段，不含线索。": "Estimates for the last 30 days (Steam friends only). “Very likely”: same lobby or server, or a CS2 match on the same team recorded by Leetify. “Likely”: same game with at least 12 minutes of overlap and start/end within 15 minutes. “Weak”: same game with at least 12 minutes of overlap but start and end more than 15 minutes apart. The duration beside a name sums only “Very likely” and “Likely” time, excluding weak matches.",
   "重叠 {d}": "overlap {d}",
   "还没有计入时长的同玩记录，可点击下方查看线索。": "No counted play-together time yet. Open the weak matches below to view overlaps."
 }

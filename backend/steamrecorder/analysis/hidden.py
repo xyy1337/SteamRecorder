@@ -42,6 +42,7 @@ EXTEND_GAP = 45 * 60  # unlocks this close together belong to one hidden session
 NEAR_VISIBLE = 10 * 60  # evidence this close to visible play is not hidden play
 COVER_GAP = 180  # presence rows closer than this count as one continuous observation
 JOIN_GAP = 180  # hidden blocks of one game closer than this are one session
+CS2_APPID = 730
 
 
 @dataclass
@@ -50,7 +51,7 @@ class HiddenPlay:
     end: float
     appid: int | None
     game: str | None
-    evidence: set[str] = field(default_factory=set)  # playtime | achievement | last_played
+    evidence: set[str] = field(default_factory=set)  # playtime | achievement | last_played | leetify
 
     @property
     def seconds(self) -> float:
@@ -59,7 +60,7 @@ class HiddenPlay:
     @property
     def strong(self) -> bool:
         """Two independent kinds of evidence (e.g. playtime grew and an achievement unlocked)."""
-        return len(self.evidence & {"playtime", "achievement"}) >= 2 or (
+        return "leetify" in self.evidence or len(self.evidence & {"playtime", "achievement"}) >= 2 or (
             "playtime" in self.evidence and "last_played" in self.evidence
         )
 
@@ -199,6 +200,7 @@ def detect_hidden_play(
     unlocks: Iterable[tuple[str, float]] = (),
     last_played: Iterable[tuple[str, float]] = (),
     names: dict[int, str] | None = None,
+    matches: Iterable[tuple[float, float]] = (),
 ) -> list[HiddenPlay]:
     """Hidden play found in the evidence. Every interval lies inside observed-offline time.
 
@@ -207,6 +209,7 @@ def detect_hidden_play(
     checks      - times the library was read (database.library_checks)
     unlocks     - (ref "appid:apiname", unlock time) achievement points
     last_played - (ref "appid:timestamp", timestamp) library "last played" points
+    matches     - (start, end) of CS2 matches recorded by Leetify; the start is estimated
     """
     names = names or {}
     rows = sorted((r for r in rows if r.client != HIDDEN_CLIENT), key=lambda r: r.started_at)
@@ -332,6 +335,26 @@ def detect_hidden_play(
         if pieces and abs(pieces[-1][1] - at) < 1 and pieces[-1][1] - pieces[-1][0] >= 60:
             a, b = pieces[-1]
             found.append(HiddenPlay(a, b, app_id, names.get(app_id) if app_id is not None else None, {"achievement"}))
+
+    # -- 3. CS2 matches recorded by Leetify while the profile appeared offline -------------
+    # A finished match proves CS2 was played then, and places it at the match time instead of
+    # "as late as possible". Parts already covered by hidden CS2 play only add evidence.
+    cs2 = {k: v for k, v in visible.items() if k == str(CS2_APPID)}
+    seen_cs2 = cs2.get(str(CS2_APPID), [])
+    for m_start, m_end in sorted((float(a), float(b)) for a, b in matches):
+        if m_end <= m_start:
+            continue
+        # visible CS2 play (with slack for polling) explains the match
+        room = subtract(clip(offline, m_start, m_end), [(a - NEAR_VISIBLE, b + NEAR_VISIBLE) for a, b in seen_cs2])
+        for a, b in room:
+            same = [h for h in found if h.appid == CS2_APPID and h.start < b and h.end > a]
+            for h in same:
+                h.evidence.add("leetify")
+            rest = subtract([(a, b)], [(h.start, h.end) for h in same])
+            rest = subtract(rest, claimed())
+            for x, y in rest:
+                if y - x >= 60:
+                    found.append(HiddenPlay(x, y, CS2_APPID, names.get(CS2_APPID) or "Counter-Strike 2", {"leetify"}))
 
     return _merge_hidden(found)
 

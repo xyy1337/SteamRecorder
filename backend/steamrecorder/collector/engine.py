@@ -340,6 +340,7 @@ class Collector:
                 return  # 不记为有效检查，也不把时长归零
             last_check = self.con.execute("SELECT MAX(at) FROM library_checks WHERE steamid = ?", (steamid,)).fetchone()[0]
             grew = False
+            grown: list[int] = []
             for g in games:
                 appid, minutes = int(g["appid"]), int(g.get("playtime_forever", 0))
                 played = int(g.get("rtime_last_played", 0)) or None
@@ -359,12 +360,15 @@ class Collector:
                     self._playtime(steamid, appid, now, minutes, played)
                 if prev is not None and minutes > prev["minutes"]:
                     grew = True
+                    grown.append(appid)
             if (profile["role"] == "target" or track_items) and games:
                 self._sync_library(steamid, [int(g["appid"]) for g in games])
             self.con.execute("INSERT OR IGNORE INTO library_checks VALUES (?, ?)", (steamid, now))
             if grew:
                 self.con.execute("UPDATE profiles SET last_seen_active = ? WHERE steamid = ?", (now, steamid))
                 self._record_hidden(steamid)
+        if grew and profile["role"] == "friend" and profile["active"] and grown:
+            await self._friend_hidden_achievements(steamid, grown)
 
     def _sync_library(self, steamid: str, appids: list[int]) -> None:
         """入库和消失。一次少掉一大批多半是接口没返回全，不判断消失。"""
@@ -501,6 +505,62 @@ class Collector:
                 if changes:
                     self._event(steamid, "look", changes=sorted(changes, key=lambda c: c["slot"]))
             self.con.execute("UPDATE profiles SET look = ? WHERE steamid = ?", (json.dumps(new, ensure_ascii=False), steamid))
+
+    async def _friend_hidden_achievements(self, steamid: str, grown: list[int], limit: int = 2) -> None:
+        """好友的时长在显示离线期间增长时，补查这些游戏的成就，作为隐身游玩的旁证。
+
+        好友平时不采集成就。每次游戏库检查最多查 `limit` 款游戏；只在最近一次观察是离线、
+        且该游戏自上次成就检查后没有查过时才查；接近每日额度或被限流时跳过。
+        """
+        if self.calls_today() >= self.cfg.soft_limit or self.clock() < self.paused_until:
+            return
+        last = self.con.execute(
+            "SELECT state FROM presence_spans WHERE steamid = ? ORDER BY started_at DESC LIMIT 1", (steamid,)
+        ).fetchone()
+        if last is None or last["state"] != 0:
+            return
+        recent = hidden_play(self.con, steamid, self.clock() - 2 * 86400, self.clock())
+        hidden_apps = {h.appid for h in recent}
+        due = []
+        for appid in grown:
+            checked = self.con.execute(
+                "SELECT at, total FROM achievement_checks WHERE steamid = ? AND appid = ?", (steamid, appid)
+            ).fetchone()
+            changed = self.con.execute(
+                "SELECT MAX(at) FROM playtime_log WHERE steamid = ? AND appid = ?", (steamid, appid)
+            ).fetchone()[0]
+            if checked is not None and changed is not None and checked["at"] >= changed:
+                continue  # 这次增长之后已经查过
+            if checked is not None and checked["total"] == ACH_PRIVATE and self.clock() - checked["at"] < 86400:
+                continue
+            due.append(appid)
+        # 已推断出隐身游玩的游戏优先
+        due.sort(key=lambda a: a not in hidden_apps)
+        for appid in due[:limit]:
+            checked = self.con.execute(
+                "SELECT total FROM achievement_checks WHERE steamid = ? AND appid = ?", (steamid, appid)
+            ).fetchone()
+            result = await self.client.achievements(steamid, appid)
+            total = ACH_PRIVATE if result is None else len(result)
+            with transaction(self.con):
+                if not self._exists(steamid):
+                    return
+                for a in result or []:
+                    if not a.get("achieved"):
+                        continue
+                    at = int(a.get("unlocktime") or 0)
+                    new = self.con.execute(
+                        "INSERT OR IGNORE INTO achievements VALUES (?, ?, ?, ?, ?, ?)",
+                        (steamid, appid, a["apiname"], a.get("name") or a["apiname"], a.get("description") or None, at),
+                    ).rowcount
+                    past = {"past": True} if checked is None or checked["total"] == ACH_PRIVATE else {}
+                    if new and (at or not past):
+                        self._event(steamid, "achievement", when=at, appid=appid, name=a.get("name") or a["apiname"],
+                                    description=a.get("description") or None, unlocked_at=at, **past)
+                self.con.execute("INSERT OR REPLACE INTO achievement_checks VALUES (?, ?, ?, ?)",
+                                 (steamid, appid, self.clock(), total))
+        if due:
+            self._record_hidden(steamid)
 
     def _record_hidden(self, steamid: str) -> None:
         """时长在显示离线时增长：写入动态；同一段继续增长时更新原来那条。"""
