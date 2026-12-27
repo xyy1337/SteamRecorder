@@ -27,13 +27,13 @@ class Settings:
     target_achievements: float = 15 * MIN
     target_badges: float = 6 * HOUR
     target_groups: float = DAY
-    target_comments: float = 2 * HOUR
-    target_details: float = 2 * HOUR
+    target_comments: float = 4 * HOUR
+    target_details: float = 4 * HOUR
     target_aliases: float = DAY
     target_screenshots: float = 6 * HOUR
     target_artworks: float = 6 * HOUR
     target_guides: float = DAY
-    target_reviews: float = 6 * HOUR
+    target_reviews: float = 12 * HOUR
     target_leetify: float = 15 * MIN
     target_wishlist: float = HOUR
     target_look: float = 2 * HOUR

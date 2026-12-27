@@ -66,7 +66,7 @@ class Leetify:
         if req.url.path.endswith("/api/games/list-by-ids"):
             body = json.loads(req.content)
             return httpx.Response(200, json=[self.game_details[i] for i in body["gameIds"] if i in self.game_details])
-        if req.method == "GET" and "/api/games/" in req.url.path:
+        if req.method == "GET" and ("/api/games/" in req.url.path or "/v2/matches/" in req.url.path):
             mid = req.url.path.rsplit("/", 1)[-1]
             return httpx.Response(200, json=self.game_details[mid]) if mid in self.game_details else httpx.Response(404, json={})
         if req.headers.get("authorization") != f"Bearer {self.key}":

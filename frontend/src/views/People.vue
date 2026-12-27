@@ -1,12 +1,13 @@
 <script setup>
     import { computed, defineAsyncComponent, onMounted, ref } from 'vue';
+    import MutualFriends from '@/components/MutualFriends.vue';
     import Person from '@/components/Person.vue';
     import { Badge } from '@/components/ui/badge';
     import { Button } from '@/components/ui/button';
     import { Input } from '@/components/ui/input';
     import { Skeleton } from '@/components/ui/skeleton';
     import { api } from '@/lib/api';
-    import { day, duration, mutualHint, mutualLabel, statusColor, statusText } from '@/lib/format';
+    import { day, duration, statusColor, statusText } from '@/lib/format';
     import { t } from '@/lib/i18n';
     import { useStore } from '@/store';
 
@@ -65,7 +66,7 @@
         </div>
         <p v-if="!list.length" class="text-muted-foreground py-8 text-center">{{ rows.length ? t('没有匹配的人') : t('好友列表未公开，或还没读到。') }}</p>
         <table v-else class="w-full">
-            <thead class="text-muted-foreground text-left"><tr class="border-b"><th class="py-2 font-medium">{{ t('好友') }}</th><th class="text-right font-medium">{{ t('一起玩') }}</th><th class="hidden text-right font-medium sm:table-cell">{{ t('共同好友') }}</th><th class="hidden pl-6 text-right font-medium sm:table-cell">{{ t('成为好友') }}</th></tr></thead>
+            <thead class="text-muted-foreground text-left"><tr class="border-b"><th class="py-2 font-medium">{{ t('好友') }}</th><th class="text-right font-medium">{{ t('一起玩') }}</th><th class="text-right font-medium">{{ t('共同好友') }}</th><th class="hidden pl-6 text-right font-medium sm:table-cell">{{ t('成为好友') }}</th></tr></thead>
             <tbody>
                 <tr v-for="f in list" :key="f.steamid" class="border-b last:border-b-0">
                     <td class="py-2 pr-3">
@@ -79,7 +80,7 @@
                         </RouterLink>
                     </td>
                     <td class="text-right whitespace-nowrap">{{ f.together && f.tier !== 'clue' ? duration(f.together) : '–' }}</td>
-                    <td class="hidden text-right sm:table-cell" :title="mutualHint(f)">{{ mutualLabel(f) }}</td>
+                    <td class="text-right align-top"><MutualFriends :friend="f" /></td>
                     <td class="text-muted-foreground hidden pl-6 text-right whitespace-nowrap sm:table-cell">{{ f.since ? day(f.since) : '–' }}</td>
                 </tr>
             </tbody>

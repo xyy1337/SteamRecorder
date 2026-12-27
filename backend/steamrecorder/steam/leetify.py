@@ -168,26 +168,33 @@ class LeetifyClient:
         return out
 
     async def game_teammates(self, steamid: str, match_id: str) -> list[dict[str, str]] | None:
-        """Leetify 网页公开接口：某场比赛的同队队友（不需要 Key）。失败返回 None，没有数据返回 []。"""
+        """官方公开 API 的单场详情：某场比赛的同队队友。失败返回 None，没有数据返回 []。
+
+        网页公开接口会要求机器人验证，这里只用文档中的 /v2/matches/{gameId}，并带上已有的 API Key。
+        """
+        if not self.has_key:
+            return None
         try:
-            resp = await self._public.get(f"{PUBLIC}/api/games/{match_id}")
-            if resp.status_code != 200:
-                return None
-            data = resp.json()
-        except (httpx.TransportError, ValueError):
+            data = await self._get(f"/v2/matches/{match_id}", {})
+        except LeetifyPlayerNotFound:
+            return []
+        except LeetifyError:
             return None
         if not isinstance(data, dict):
             return None
-        stats = data.get("playerStats") or []
-        me = next((p for p in stats if isinstance(p, dict) and str(p.get("steam64Id")) == steamid), None)
-        if me is None or me.get("initialTeamNumber") is None:
+        stats = data.get("stats") or data.get("playerStats") or []
+        me = next((p for p in stats if isinstance(p, dict) and str(p.get("steam64_id") or p.get("steam64Id")) == steamid), None)
+        if me is None or (me.get("initialTeamNumber") if me.get("initialTeamNumber") is not None else me.get("initial_team_number")) is None:
             return []
-        team = me.get("initialTeamNumber")
+        team = (me.get("initialTeamNumber") if me.get("initialTeamNumber") is not None else me.get("initial_team_number"))
         out: list[dict[str, str]] = []
         for p in stats:
-            if not isinstance(p, dict) or not p.get("steam64Id") or str(p.get("steam64Id")) == steamid:
+            if not isinstance(p, dict):
                 continue
-            if p.get("initialTeamNumber") != team:
+            pid = p.get("steam64_id") or p.get("steam64Id")
+            if not pid or str(pid) == steamid:
                 continue
-            out.append({"id": str(p["steam64Id"]), "name": (p.get("name") or "").strip()})
+            if (p.get("initialTeamNumber") if p.get("initialTeamNumber") is not None else p.get("initial_team_number")) != team:
+                continue
+            out.append({"id": str(pid), "name": (p.get("name") or "").strip()})
         return out

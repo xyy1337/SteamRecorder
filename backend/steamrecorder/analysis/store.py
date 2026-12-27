@@ -8,6 +8,7 @@ from typing import Any
 
 from ..models import PresenceRow
 from .hidden import LAG, HiddenPlay, detect_hidden_play, merge
+from .relations import ACTIVE_FRIENDS_SQL
 from .together import Span, combine, game_intervals, lobby_spans, same_game_spans
 
 NEAR = 15 * 60  # 开始或结束相差在此以内，视为“一起进出”
@@ -104,9 +105,9 @@ def leetify_team_spans(con: sqlite3.Connection, a: str, b: str, since: float, un
 def partners(con: sqlite3.Connection, steamid: str, since: float, until: float) -> list[dict[str, Any]]:
     """可能一起玩的好友，每段都带依据等级。隐身推断的时段不参与。"""
     friends = con.execute(
-        """SELECT DISTINCT p.steamid, p.name, p.avatar FROM profiles p JOIN friend_edges e
-           ON (e.steamid = ? AND e.friend = p.steamid) OR (e.friend = ? AND e.steamid = p.steamid) WHERE e.removed_at IS NULL""",
-        (steamid, steamid)).fetchall()
+        f"""SELECT p.steamid, p.name, p.avatar FROM profiles p
+           JOIN ({ACTIVE_FRIENDS_SQL}) f ON f.steamid = p.steamid""",
+        (steamid,)).fetchall()
     sightings: dict[str, list[dict[str, Any]]] = {}
     for r in con.execute(
         """SELECT steamid, lobby, server, game_id, game_name, started_at, ended_at FROM presence_spans

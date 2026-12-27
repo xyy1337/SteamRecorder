@@ -20,7 +20,7 @@ from ..analysis.store import hidden_play
 from ..config import Settings
 from ..db import transaction
 from ..steam.api import InvalidKey, RateLimited, SteamClient, SteamError
-from ..steam.community import CommunityBlocked, CommunityClient, CommunityError, Item, Page
+from ..steam.community import SPACING, CommunityBlocked, CommunityClient, CommunityError, Item, Page
 from ..steam.leetify import LeetifyClient, LeetifyError, LeetifyPlayerNotFound, LeetifyRateLimited
 
 log = logging.getLogger(__name__)
@@ -102,6 +102,9 @@ class Collector:
         # 存库：重启后也要等满，不能马上再去碰限制
         paused = con.execute("SELECT until FROM pauses WHERE source = 'community'").fetchone()
         self.community_paused_until = paused[0] if paused else 0.0
+        teammate_pause = con.execute("SELECT until FROM pauses WHERE source = 'leetify_teammates'").fetchone()
+        self.leetify_web_paused_until = teammate_pause[0] if teammate_pause else 0.0
+        self.teammates_blocked = self.clock() < self.leetify_web_paused_until
         self.last_poll: float | None = None
         self.error: str | None = None
         self.wake = asyncio.Event()  # 名单或 Key 有变化时立即采样，不等下一分钟
@@ -446,8 +449,18 @@ class Collector:
         for r in rows:
             mates = await self.leetify.game_teammates(steamid, r["match_id"])
             if mates is None:
-                self.leetify_web_paused_until = self.clock() + 600
+                # 失败时保留已有队友数据，并暂停一段时间，避免页面反复请求
+                self.leetify_web_paused_until = self.clock() + 6 * 3600
+                self.teammates_blocked = True
+                self.con.execute(
+                    "INSERT OR REPLACE INTO pauses VALUES ('leetify_teammates', ?)",
+                    (self.leetify_web_paused_until,),
+                )
+                log.warning("Leetify 队友详情暂时读不到，已保留现有数据，6 小时内不再重复请求")
                 return
+            if self.teammates_blocked:
+                self.teammates_blocked = False
+                self.con.execute("DELETE FROM pauses WHERE source = 'leetify_teammates'")
             with transaction(self.con):
                 if not self._exists(steamid):
                     return
@@ -759,6 +772,16 @@ class Collector:
                     self._event(steamid, f"{kind}_removed", item=item_id, **json.loads(row["data"]))
         self.con.execute("INSERT OR REPLACE INTO item_syncs VALUES (?, ?, ?)", (steamid, kind, now))
 
+
+    def _pause_community(self, exc: CommunityBlocked) -> None:
+        """社区页面被拦后暂停。至少一小时；若 Steam 给了更长的 Retry-After，就等那么久。"""
+        wait = 3600.0
+        if exc.retry_after is not None:
+            wait = max(wait, exc.retry_after)
+        self.community_paused_until = self.clock() + wait
+        self.con.execute("INSERT OR REPLACE INTO pauses VALUES ('community', ?)", (self.community_paused_until,))
+        log.warning("%s，社区采集暂停 %.0f 秒", exc, wait)
+
     # ---- 社区页面 --------------------------------------------------------
     async def run_community_job(self) -> bool:
         """每次只跑一个；被拦就整体停一小时。资料未公开时不访问。"""
@@ -788,9 +811,7 @@ class Collector:
                     if self._exists(steamid):
                         self._sync_items(steamid, kind.removesuffix("s"), page)
         except CommunityBlocked as exc:
-            self.community_paused_until = self.clock() + 3600
-            self.con.execute("INSERT OR REPLACE INTO pauses VALUES ('community', ?)", (self.community_paused_until,))
-            log.warning("%s，社区采集暂停一小时", exc)
+            self._pause_community(exc)
             return False
         except CommunityError as exc:
             log.warning("%s：%s", kind, exc)
@@ -807,7 +828,7 @@ class Collector:
             self.con.execute("UPDATE profiles SET summary = ?, custom_url = ? WHERE steamid = ?",
                              (new["summary"], new["custom_url"], profile["steamid"]))
 
-    async def _group_names(self, steamid: str, limit: int = 30) -> None:
+    async def _group_names(self, steamid: str, limit: int = 3) -> None:
         missing = self.con.execute(
             "SELECT item_id FROM items WHERE steamid = ? AND kind = 'group' AND item_id NOT IN (SELECT gid FROM groups) LIMIT ?",
             (steamid, limit),
@@ -883,6 +904,7 @@ class Collector:
                     "SELECT COUNT(*) FROM leetify_matches WHERE steamid = ? AND teammates IS NULL", (steamid,)
                 ).fetchone()[0],
                 "teammates_paused": self.clock() < self.leetify_web_paused_until,
+                "teammates_blocked": bool(self.teammates_blocked and self.clock() < self.leetify_web_paused_until),
                 "achievements_pending": self._achievements_pending(steamid),
                 "web_pending": len(self._web_pending(steamid)),
                 "community_paused": self.clock() < self.community_paused_until,
@@ -1025,7 +1047,7 @@ class Collector:
                     "SELECT item_id FROM items WHERE steamid = ? AND kind = 'group' "
                     "AND item_id NOT IN (SELECT gid FROM groups) ORDER BY item_id", (steamid,),
                 )]
-                for gid in [g for g in missing if g not in tried][:2]:
+                for gid in [g for g in missing if g not in tried][:1]:
                     try:
                         g = await self.community.group(gid)
                     except CommunityBlocked:
@@ -1038,9 +1060,7 @@ class Collector:
                     tried.append(gid)
                 done["tried"] = tried
         except CommunityBlocked as exc:
-            self.community_paused_until = self.clock() + 3600
-            self.con.execute("INSERT OR REPLACE INTO pauses VALUES ('community', ?)", (self.community_paused_until,))
-            log.warning("%s，社区采集暂停一小时", exc)
+            self._pause_community(exc)
             return
         except CommunityError as exc:
             # 单页格式异常跳过这一项（TTL 后再重试），避免卡住后面的项目
@@ -1094,4 +1114,5 @@ class Collector:
 
     async def _community_loop(self) -> None:
         while True:
-            await asyncio.sleep(1 if await self.run_community_job() else 10)
+            ran = await self.run_community_job()
+            await asyncio.sleep(SPACING if ran else 30)

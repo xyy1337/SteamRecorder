@@ -14,6 +14,7 @@
     const error = ref('');
     const toppingUp = ref(false);
     const remaining = ref(0);
+    const blocked = ref(false);
     let stopped = false;
     onUnmounted(() => { stopped = true; });
     const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -38,8 +39,9 @@
                 const st = await api(`/profiles/${props.steamid}/peek`, { method: 'POST', body: { section: 'teammates', batch: 4 } }).catch(() => null);
                 if (!st || stopped) break;
                 remaining.value = st.teammates_pending;
+                blocked.value = Boolean(st.teammates_blocked);
                 await load();
-                if (st.teammates_paused || st.teammates_pending === 0) break;
+                if (st.teammates_blocked || st.teammates_paused || st.teammates_pending === 0) break;
                 await wait(400);
             }
         } finally {
@@ -50,8 +52,9 @@
 
 <template>
     <LoadState v-if="!rows" :error="error" @retry="load" />
-    <p v-else-if="!rows.length" class="text-muted-foreground py-6">{{ t('还没有读到 CS 队友数据。') }}</p>
-    <template v-else>
+    <p v-if="blocked" class="text-muted-foreground py-3" role="status">{{ t('Leetify 暂时无法读取队友详情，已保存的数据仍会显示。') }}</p>
+    <p v-if="rows && !rows.length && !blocked" class="text-muted-foreground py-6">{{ t('还没有读到 CS 队友数据。') }}</p>
+    <template v-if="rows && rows.length">
         <div class="mb-2 flex items-center justify-between gap-3">
             <h2 class="font-semibold">{{ t('CS 队友') }}</h2>
             <span class="text-muted-foreground text-xs">{{ toppingUp && remaining > 0 ? t('正在补充队友比赛数据…') : t('来自 Leetify 最近 100 场比赛（同队 2 场及以上）') }}</span>

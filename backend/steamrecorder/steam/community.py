@@ -1,4 +1,4 @@
-"""公开社区页面（没有官方接口的部分）。单并发、至少间隔 5 秒；遇到限流或验证页立即停下，不重试、不绕过。"""
+"""公开社区页面（没有官方接口的部分）。单并发、至少间隔 15 秒；遇到限流或验证页立即停下，不重试、不绕过。"""
 from __future__ import annotations
 
 import asyncio
@@ -17,7 +17,7 @@ from .steamid import account_id_to_steamid64
 
 BASE = "https://steamcommunity.com"
 GROUP_BASE = 103582791429521408
-SPACING = 5.0
+SPACING = 15.0
 
 
 class CommunityError(RuntimeError):
@@ -26,6 +26,10 @@ class CommunityError(RuntimeError):
 
 class CommunityBlocked(CommunityError):
     """被限流或要求验证，应暂停整个来源。"""
+
+    def __init__(self, message: str, retry_after: float | None = None) -> None:
+        super().__init__(message)
+        self.retry_after = retry_after
 
 
 @dataclass
@@ -39,6 +43,22 @@ class Item:
 class Page:
     items: list[Item]
     complete: bool  # 是否已列出全部；不完整时不能判断“消失”
+
+
+def _retry_after(resp: httpx.Response) -> float | None:
+    raw = resp.headers.get("Retry-After")
+    if not raw:
+        return None
+    try:
+        return max(0.0, float(raw))
+    except ValueError:
+        pass
+    try:
+        from email.utils import parsedate_to_datetime
+        when = parsedate_to_datetime(raw)
+        return max(0.0, when.timestamp() - time.time())
+    except (TypeError, ValueError, OverflowError):
+        return None
 
 
 def _text(node: Any) -> str:
@@ -128,9 +148,9 @@ class CommunityClient:
             finally:
                 self._last = time.monotonic()
             if resp.status_code in (403, 429):
-                raise CommunityBlocked(f"社区页面返回 {resp.status_code}")
+                raise CommunityBlocked(f"社区页面返回 {resp.status_code}", _retry_after(resp))
             if resp.url.host != "steamcommunity.com" or resp.url.path.startswith("/login"):
-                raise CommunityBlocked("社区页面要求登录或验证")
+                raise CommunityBlocked("社区页面要求登录或验证", _retry_after(resp))
             if resp.status_code != 200:
                 raise CommunityError(f"社区页面返回 {resp.status_code}")
             return resp

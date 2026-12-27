@@ -10,6 +10,7 @@
     import ExternalInfo from '@/components/ExternalInfo.vue';
     import GameIcon from '@/components/GameIcon.vue';
     import LoadState from '@/components/LoadState.vue';
+    import MutualFriends from '@/components/MutualFriends.vue';
     import Look from '@/components/Look.vue';
     import NoteEditor from '@/components/NoteEditor.vue';
     import Person from '@/components/Person.vue';
@@ -20,7 +21,7 @@
     import { Skeleton } from '@/components/ui/skeleton';
     import { TabsUnderline } from '@/components/ui/tabs';
     import { api } from '@/lib/api';
-    import { clock, dateTime, day, dayLabel, duration, mutualHint, mutualLabel, statusColor, statusText, TIERS } from '@/lib/format';
+    import { clock, dateTime, day, dayLabel, duration, statusColor, statusText, TIERS } from '@/lib/format';
     import { gameColors } from '@/lib/palette';
     import { useStore } from '@/store';
 
@@ -246,7 +247,7 @@
                         <tr v-for="f in lists.friends" :key="f.steamid" class="border-b last:border-b-0">
                             <td class="py-2"><RouterLink :to="`/u/${f.steamid}`" class="flex items-center gap-3 hover:underline"><Person :person="f" size="size-8" /><span class="break-all">{{ f.name ?? f.steamid }}</span><Badge v-if="f.removed_at" variant="outline">{{ t('已不是好友') }}</Badge></RouterLink></td>
                             <td class="text-muted-foreground">{{ f.since ? day(f.since) : t('未知') }}</td>
-                            <td class="text-right" :title="mutualHint(f)">{{ mutualLabel(f, t('读取中')) }}</td>
+                            <td class="text-right align-top"><MutualFriends :friend="f" :unknown="t('读取中')" /></td>
                         </tr>
                     </tbody>
                 </table>

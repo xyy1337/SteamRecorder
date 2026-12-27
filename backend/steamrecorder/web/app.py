@@ -17,7 +17,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from .. import config, db
-from ..analysis.relations import mutual_counts
+from ..analysis.relations import ACTIVE_FRIENDS_SQL, listed_friends, mutual_counts, mutual_people
 from ..analysis.stats import play_stats
 from ..analysis.store import hidden_play, partners, presence
 from ..collector.engine import Collector
@@ -188,8 +188,8 @@ def create_app(collector: Collector, auth: Auth, *, collect: bool = True, dist: 
             where.append("e.steamid = ?")
             args.append(steamid)
         if friends_of:  # 某个目标和他现在的好友
-            where.append("(e.steamid = ? OR e.steamid IN (SELECT friend FROM friend_edges WHERE steamid = ? AND removed_at IS NULL))")
-            args += [friends_of, friends_of]
+            where.append("(e.steamid = ? OR e.steamid IN (SELECT steamid FROM (" + ACTIVE_FRIENDS_SQL.replace("?1", "?") + ")))")
+            args += [friends_of, friends_of, friends_of, friends_of]
         if kinds:
             names = kinds.split(",")
             where.append(f"e.kind IN ({','.join('?' * len(names))})")
@@ -231,7 +231,7 @@ def create_app(collector: Collector, auth: Auth, *, collect: bool = True, dist: 
         p["look"] = json.loads(p["look"]) if p["look"] else None
         p["tags"] = json.loads(p["tags"])
         p["aliases"] = json.loads(p["aliases"]) if p["aliases"] else []
-        p["friends"] = con.execute("SELECT COUNT(*) FROM friend_edges WHERE steamid = ? AND removed_at IS NULL", (steamid,)).fetchone()[0]
+        p["friends"] = con.execute(f"SELECT COUNT(*) FROM ({ACTIVE_FRIENDS_SQL})", (steamid,)).fetchone()[0]
         p["counts"] = dict(con.execute(
             "SELECT kind, COUNT(*) FROM items WHERE steamid = ? AND removed_at IS NULL GROUP BY kind", (steamid,)).fetchall())
         p["synced"] = dict(con.execute("SELECT kind, at FROM item_syncs WHERE steamid = ?", (steamid,)).fetchall())
@@ -389,12 +389,11 @@ def create_app(collector: Collector, auth: Auth, *, collect: bool = True, dist: 
         await ensure_viewable(steamid)
         played = {p["steamid"]: p for p in together(steamid)}
         mutual = mutual_counts(con, steamid)
-        return [{**dict(r), "tags": json.loads(r["tags"]), "mutual": mutual.get(r["steamid"], 0),
+        people = mutual_people(con, steamid)
+        return [{**r, "tags": json.loads(r["tags"]), "mutual": mutual.get(r["steamid"], 0),
+                 "mutual_friends": people.get(r["steamid"], []),
                  "together": round(played[r["steamid"]]["seconds"]) if r["steamid"] in played else 0,
-                 "tier": played[r["steamid"]]["tier"] if r["steamid"] in played else None} for r in con.execute(
-            """SELECT e.friend AS steamid, p.name, p.avatar, e.since, e.removed_at, p.friends_public, p.tags, p.note
-               FROM friend_edges e JOIN profiles p ON p.steamid = e.friend WHERE e.steamid = ?1
-               ORDER BY e.removed_at IS NOT NULL, e.since DESC""", (steamid,))]
+                 "tier": played[r["steamid"]]["tier"] if r["steamid"] in played else None} for r in listed_friends(con, steamid)]
 
     # ---- 管理 ----
     @app.post("/api/key")
@@ -476,6 +475,7 @@ def create_app(collector: Collector, auth: Auth, *, collect: bool = True, dist: 
             "calls": collector.calls_today(), "soft_limit": collector.cfg.soft_limit, "hard_limit": collector.cfg.hard_limit,
             "paused_until": collector.paused_until if collector.paused_until > now else None,
             "community_paused_until": collector.community_paused_until if collector.community_paused_until > now else None,
+            "teammates_blocked": bool(collector.teammates_blocked and collector.leetify_web_paused_until > now),
             "jobs": [dict(r) for r in con.execute(
                 """SELECT kind, COUNT(*) AS total, SUM(failures > 0) AS failing, MIN(due_at) AS next FROM jobs
                    JOIN profiles USING (steamid) WHERE active GROUP BY kind""")],

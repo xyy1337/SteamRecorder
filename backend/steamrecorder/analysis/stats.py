@@ -7,6 +7,7 @@ from datetime import datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
+from .relations import ACTIVE_FRIENDS_SQL
 from .store import hidden_play, presence
 
 GAP = 180
@@ -56,8 +57,8 @@ def ranking(con: sqlite3.Connection, target: str, since: float) -> list[dict[str
     """目标和好友的游玩排行。以 Steam 总时长的增长为准，显示离线时玩的也算在内。"""
     out = []
     for p in con.execute(
-        """SELECT steamid, name, avatar, playtime_public FROM profiles WHERE steamid = ?1 OR steamid IN
-             (SELECT friend FROM friend_edges WHERE steamid = ?1 AND removed_at IS NULL)""", (target,)).fetchall():
+        f"""SELECT steamid, name, avatar, playtime_public FROM profiles WHERE steamid = ?1 OR steamid IN
+             (SELECT steamid FROM ({ACTIVE_FRIENDS_SQL}))""", (target,)).fetchall():
         first: dict[int, int] = {}
         last: dict[int, int] = {}
         for r in con.execute(
