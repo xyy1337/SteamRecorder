@@ -21,6 +21,7 @@ from ..analysis.relations import ACTIVE_FRIENDS_SQL, listed_friends, mutual_coun
 from ..analysis.stats import play_stats
 from ..analysis.store import hidden_play, partners, presence
 from ..collector.engine import Collector
+from ..discord_bot import INVITE, DiscordService, load_settings, read_token, save_settings, save_token
 from ..steam.api import InvalidKey, SteamClient, SteamError, TargetNotFound
 from ..steam.community import CommunityClient
 from ..steam.leetify import LeetifyClient, LeetifyError, LeetifyKeyInvalid, LeetifyPlayerNotFound
@@ -62,8 +63,15 @@ def create_app(collector: Collector, auth: Auth, *, collect: bool = True, dist: 
 
     @contextlib.asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-        async with extras.running(*((supervise(collector), extras.maintain(collector)) if collect else ())):
-            yield
+        bot = DiscordService(collector, auth)
+        app.state.discord = bot
+        if collect:
+            await bot.start()
+        try:
+            async with extras.running(*((supervise(collector), extras.maintain(collector)) if collect else ())):
+                yield
+        finally:
+            await bot.stop()
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
 
@@ -497,6 +505,47 @@ def create_app(collector: Collector, auth: Auth, *, collect: bool = True, dist: 
             if candidate.parent == root and candidate.is_file() and candidate.name != "index.html":
                 return FileResponse(candidate)
             return FileResponse(dist / "index.html")
+
+
+    @app.get("/api/discord")
+    async def discord_settings() -> dict[str, Any]:
+        data = load_settings(con)
+        token = read_token(collector.cfg.data_dir)
+        bot = getattr(app.state, "discord", None)
+        return {
+            **data,
+            "configured": bool(token),
+            "token_from_env": bool(__import__("os").environ.get("DISCORD_BOT_TOKEN", "").strip()),
+            "connected": bool(bot and bot.ready),
+            "invite": INVITE,
+            "friends": [dict(r) for r in con.execute("SELECT steamid, name FROM profiles WHERE steamid IN (SELECT steamid FROM discord_friends) ORDER BY name")],
+        }
+
+    @app.put("/api/discord")
+    async def save_discord(body: Annotated[dict[str, Any], Body()]) -> dict[str, Any]:
+        try:
+            save_settings(con, body)
+        except (ValueError, TypeError) as exc:
+            raise HTTPException(400, str(exc)) from None
+        if "token" in body and not __import__("os").environ.get("DISCORD_BOT_TOKEN", "").strip():
+            token = str(body.get("token") or "").strip()
+            if len(token) > 200:
+                raise HTTPException(400, "Token 太长")
+            save_token(collector.cfg.data_dir, token)
+        return await discord_settings()
+
+    @app.post("/api/discord/test")
+    async def discord_test() -> dict[str, Any]:
+        bot = getattr(app.state, "discord", None)
+        if bot is None or not bot.token():
+            raise HTTPException(400, "还没有配置 Discord Bot Token")
+        try:
+            sent = await bot.send_dm("SteamRecorder 测试消息")
+        except Exception:  # noqa: BLE001
+            raise HTTPException(502, "测试消息发送失败") from None
+        if sent == 0:
+            raise HTTPException(400, "还没有已登录的 Discord 用户")
+        return {"sent": sent}
 
     return app
 

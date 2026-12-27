@@ -13,6 +13,7 @@ services:
     environment:
       STEAM_API_KEY: ${STEAM_API_KEY:-}
       LEETIFY_API_KEY: ${LEETIFY_API_KEY:-}
+      DISCORD_BOT_TOKEN: ${DISCORD_BOT_TOKEN:-}
     volumes:
       - data:/data
     read_only: true

@@ -7,6 +7,7 @@
     import LeetifyKey from '@/components/LeetifyKey.vue';
     import SteamKey from '@/components/SteamKey.vue';
     import DataSettings from '@/components/DataSettings.vue';
+    import DiscordSettings from '@/components/DiscordSettings.vue';
     import Person from '@/components/Person.vue';
     import { Button } from '@/components/ui/button';
     import { api } from '@/lib/api';
@@ -108,6 +109,7 @@
             </table></details>
         </section>
         <DataSettings />
+        <DiscordSettings />
         <section>
             <h2 class="mb-3 text-base font-semibold">{{ t('语言') }}</h2>
             <div class="flex gap-2" role="group" :aria-label="t('语言')"><Button v-for="[k, text] in [['zh', '简体中文'], ['en', 'English']]" :key="k" size="sm" :variant="lang === k ? 'default' : 'outline'" :aria-pressed="lang === k" @click="setLang(k)">{{ text }}</Button></div>

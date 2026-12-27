@@ -57,6 +57,22 @@ class Auth:
         self.con.execute("INSERT INTO sessions VALUES (?, ?)", (_digest(token), now + TTL))
         return token
 
+    def check_password(self, password: str, ip: str = "") -> bool:
+        """只核对网页密码，不创建网页会话。限流规则与网页登录相同。"""
+        now = time.time()
+        self.fails = [f for f in self.fails if f[0] > now - WINDOW]
+        if len(self.fails) >= MAX_TOTAL or sum(f[1] == ip for f in self.fails) >= MAX_FAILS:
+            raise PermissionError
+        if not self._verify(password):
+            self.fails.append((now, ip))
+            return False
+        return True
+
+    def password_marker(self) -> str:
+        """密码哈希的指纹。网页密码一改，指纹就变，Discord 登录随之失效。"""
+        stored = self.con.execute("SELECT password FROM auth").fetchone()[0]
+        return hashlib.sha256(stored.encode()).hexdigest()
+
     def valid(self, token: str | None) -> bool:
         return bool(token) and self.con.execute(
             "SELECT 1 FROM sessions WHERE token = ? AND expires_at > ?", (_digest(token), time.time())).fetchone() is not None

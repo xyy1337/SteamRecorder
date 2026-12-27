@@ -93,3 +93,16 @@ uv run python scripts/demo.py        # Demo UI with fictional data: http://127.0
 uv run steamrecorder serve           # Collector + web UI: http://127.0.0.1:8890, data in data/
 ./scripts/check.sh                  # Ruff, i18n check, and pytest
 ```
+
+## Discord bot
+
+The bot runs inside the existing SteamRecorder container and only reads data already stored. It does not make extra Steam requests. It stays off when no bot token is configured.
+
+1. Invite it with this link. Permissions are 0, and the scopes are `bot` and `applications.commands`:
+   https://discord.com/oauth2/authorize?client_id=1586717400374583432&permissions=0&scope=bot%20applications.commands
+2. Copy the bot token from the Discord developer portal. Do not enable privileged intents.
+3. Paste the token in the Discord section of the web settings, or set `DISCORD_BOT_TOKEN` in `.env`. Restart the container after saving.
+4. Use `/login` in Discord and enter the same password as the website in the private modal. Do not send the password in chat or as a command argument.
+5. Changing the website password immediately ends Discord logins. Use `/logout` to sign out.
+
+Commands: `/login`, `/logout`, `/status`, `/today`, `/together`, `/cs2`, `/subscribe`, `/unsubscribe`. Replies in servers are visible only to the person who used the command. Notifications are direct messages to logged-in users only.

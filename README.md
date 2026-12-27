@@ -102,3 +102,18 @@ uv run steamrecorder serve           # 采集 + 网页：http://127.0.0.1:8890�
 ```
 
 其他命令行子命令：`uv run steamrecorder --help`（支持 `check`、`add`、`remove`、`status`、`run`、`reset-password`、`serve`）。
+
+## Discord 机器人
+
+机器人运行在现有 SteamRecorder 容器里，只读取已经保存的数据，不会额外请求 Steam。没有配置 Bot Token 时不会启动。
+
+1. 用这个链接邀请机器人，权限为 0，范围是 `bot` 和 `applications.commands`：
+   https://discord.com/oauth2/authorize?client_id=1586717400374583432&permissions=0&scope=bot%20applications.commands
+2. 在 Discord 开发者后台复制 Bot Token。不要打开特权意图。
+3. 把 Token 填到网页设置的 Discord 一栏，或在 `.env` 里写 `DISCORD_BOT_TOKEN=`，并在 `compose.yaml` 已加入的环境变量中传入。保存后重启容器。
+4. 在 Discord 使用 `/login`，在弹出的私密窗口里输入和网页相同的密码。不要把密码发在聊天或命令参数里。
+5. 网页密码修改后，Discord 登录立即失效，需要重新 `/login`。`/logout` 退出。
+
+命令：`/login`、`/logout`、`/status`、`/today`、`/together`、`/cs2`、`/subscribe`、`/unsubscribe`。服务器里的回复只有自己能看到。通知默认只私信已登录的用户。
+
+网页设置可以开关各类通知、每日报告时间、安静时段，并发送测试消息。默认只通知监控目标；个别好友可以用 `/subscribe` 打开。

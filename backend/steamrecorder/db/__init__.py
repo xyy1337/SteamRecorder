@@ -200,6 +200,17 @@ MIGRATIONS = [
     -- “和谁玩”的房间/服务器线索查询只扫有 lobby/server 的行，避免随时间全表扫描
     CREATE INDEX presence_by_lobby_server ON presence_spans (started_at) WHERE lobby IS NOT NULL OR server IS NOT NULL;
     """,
+    """
+    -- Discord 登录只保存密码指纹，不保存密码。网页密码变化后指纹对不上，登录失效。
+    CREATE TABLE discord_auth (
+        user_id TEXT PRIMARY KEY,
+        password_marker TEXT NOT NULL,
+        authenticated_at REAL NOT NULL
+    ) WITHOUT ROWID;
+    CREATE TABLE discord_friends (
+        steamid TEXT PRIMARY KEY
+    ) WITHOUT ROWID;
+    """,
 ]
 
 
